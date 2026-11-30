@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+## v1.12.0 (2026-11-30)
+
 - Security: SECURITY.md sends reports to odi-oss private vulnerability
   reporting and covers the latest metricsd release and the one pinned by the
   latest odi-oss release. The release workflow pins every action to a commit

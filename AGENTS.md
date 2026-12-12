@@ -42,8 +42,8 @@ other repo, not here.
     src/transceiver.h     the module alarm flags, limits and monitoring type, and gpon_transceiver_up, from three diag pon get transceiver commands; pure, host-tested
     src/wrap.h            octet-counter running total across resets; no MIPS-specific code
     src/confighash.h      config-store files, stat comparison, md5sum parse; no MIPS-specific code
-    src/syscall.h         o32 syscall layer, file reads, fork/exec, decimals
-    src/start.S           _start and a 6-argument syscall stub for setsockopt
+    src/syscall.h         o32 syscall layer, file and directory reads, stat, clocks, fork/exec with timeouts, decimals
+    src/start.S           _start, a 6-argument syscall stub for setsockopt, and the stack protector runtime (ssp_seed, __stack_chk_fail)
     test/test_transceiver.c host-native test for src/transceiver.h (`make test`)
     test/test_wrap.c      host-native unit test for src/wrap.h (`make test`)
     test/test_resetinfo.c host-native unit test for src/resetinfo.h (`make test`)
@@ -174,8 +174,9 @@ every tag describe as `unknown`; CI always fetches full history.
   shell word and runs the rest of the line in the outer shell. Rephrase;
   do not escape.
 - Values read from `diag` are emitted as the literal text it printed, never
-  parsed to a number and back -- see "Implementation notes" in
-  `docs/DESIGN.md` before changing anything in the metric-formatting path.
+  parsed to a number and back (the two octet counters excepted, and no float
+  anywhere) -- see "Implementation notes" in `docs/DESIGN.md` before changing
+  anything in the metric-formatting path.
 - **Every wait on another process is bounded.** This is single-threaded and
   serves the socket, so anything that blocks on a child blocks the whole
   exporter (hardware trial rc3, ISP1, 2026-09-28: a stuck omcid parked

@@ -60,8 +60,8 @@ src/srvflow.h         gpon_omci_services from omcicli dump srvflow, and whether 
 src/transceiver.h     the module alarm flags, limits and monitoring type, and gpon_transceiver_up, from three diag pon get transceiver commands; pure, host-tested
 src/wrap.h            octet-counter running total across resets; no MIPS-specific code
 src/confighash.h      config-store files, stat comparison, md5sum parse; no MIPS-specific code
-src/syscall.h         o32 syscall layer, file reads, fork/exec, decimals
-src/start.S           _start and a 6-argument syscall stub for setsockopt
+src/syscall.h         o32 syscall layer, file and directory reads, stat, clocks, fork/exec with timeouts, decimals
+src/start.S           _start, a 6-argument syscall stub for setsockopt, and the stack protector runtime (ssp_seed, __stack_chk_fail)
 test/test_transceiver.c host-native test for src/transceiver.h (`make test`)
 test/test_wrap.c      host-native unit test for src/wrap.h (`make test`)
 test/test_resetinfo.c host-native unit test for src/resetinfo.h (`make test`)
@@ -117,6 +117,10 @@ descriptor in `$v1` instead of through the pointer. The parent drains before
 number and back. That avoids float formatting — which would pull in a libc, and
 soft-float behind it — and cannot introduce a rounding difference between what
 the device reports and what is scraped. `/proc/uptime` gets the same treatment.
+What is not passed through as text is integer work, never a float: the two
+octet counters (below), `gpon_memory_bytes` (kB times 1024), and the
+millisecond, millidegree and 1/100 s values of the link, SoC temperature and
+CPU metrics, which move a decimal point.
 
 **The counter parser is generic**: any line whose text after the colon is
 nothing but digits becomes a series. That rejects banners, separators and the
@@ -193,9 +197,9 @@ order already is network order — there is no `htons` anywhere.
 
 `metricsd [port]` has one optional argument: a number from 1 to 65535, else
 9100 (a missing, empty, non-numeric, zero or larger one included). Nothing is
-configured by file or by environment, and there is no other flag. It binds every address
-of the stick (`INADDR_ANY`, backlog 8) and serves one client at a time, in
-order. A failing `socket`, `bind` or `listen` prints one line to stdout and
+configured by file or by environment, and there is no other flag. It binds
+every address of the stick (`INADDR_ANY`, backlog 8) and serves one client at a
+time, in order. A failing `socket`, `bind` or `listen` prints one line to stdout and
 exits 1; a failing `accept` is waited out for 100 ms and the loop goes on.
 SIGPIPE is ignored, so a client that hangs up mid-response costs that scrape
 and not the process.
@@ -225,8 +229,9 @@ KB, bounded by its buffer:
 | boot and committed slot | `/var/run/odi-slot` | no |
 | host port and safe mode | `/var/run/host-autoneg`, `/var/run/safe-mode`, `/etc/config/safe-mode`, `/sys/module/odi_switch/parameters/host_link` | no |
 | `gpon_service_*` | one `getdents64` of `/var/run/respawn` and one read per file | no |
-| uptime, boot count and last reset, load, CPU, memory, network | `/proc/uptime`, `/proc/odi_ramlog_prev` (the first 255 bytes, until one read succeeds), `/proc/loadavg`, `/proc/stat`, `/proc/meminfo`, `/proc/net/dev` | no |
+| uptime, boot count and last reset, load, CPU | `/proc/uptime`, `/proc/odi_ramlog_prev` (the first 255 bytes, until one read succeeds), `/proc/loadavg`, `/proc/stat` | no |
 | `gpon_soc_temperature_*` | `/sys/class/hwmon/hwmon0` to `hwmon7`, `name` then `temp1_*` | no |
+| memory, network | `/proc/meminfo`, `/proc/net/dev` | no |
 | `gpon_config_*` | `stat` of `/var/config/lastgood.xml`, `lastgood_hs.xml`, `odi.conf` | `md5sum` when a stat differs from the one the cached hash was taken under |
 | optics, ONU state, alarms, switch ports, `gpon_diag_*` | `/bin/diag`, the 11 commands of `diag_secs` on its stdin and `exit` | one |
 | `gpon_omci_up`, `gpon_omci_services` | `/bin/omcicli dump srvflow` | one |
@@ -241,9 +246,9 @@ disk: the exporter creates no file.
 
 Every child (`run_to_buf()`, `run_script_to_buf()` and `run_to_feed()` in
 `src/syscall.h`) gets stdout and stderr on one pipe, an empty environment and
-descriptors 3 to 63 closed. The bounds are `DIAG_TIMEOUT_MS` 3 s, `OMCICLI_TIMEOUT_MS`
-2 s and `MD5SUM_TIMEOUT_MS` 2 s (`src/metrics_body.h`), and they do not all
-mean the same:
+descriptors 3 to 63 closed. The bounds are `DIAG_TIMEOUT_MS` 3 s,
+`OMCICLI_TIMEOUT_MS` 2 s and `MD5SUM_TIMEOUT_MS` 2 s (`src/metrics_body.h`),
+and they do not all mean the same:
 
 - `omcicli dump srvflow` has one deadline over its whole run, the reads and the
   wait for its exit.

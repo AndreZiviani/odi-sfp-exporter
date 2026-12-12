@@ -2,12 +2,20 @@
 
 ## Unreleased
 
+- Docs: DESIGN.md and AGENTS.md said every value is passed through as the text
+  `diag` printed. The two octet counters are parsed to 64-bit integers,
+  `gpon_memory_bytes` multiplies kB, and the link, SoC temperature and CPU
+  values move a decimal point: integer work, no float. The layout lists said
+  `src/start.S` is `_start` and a syscall stub (it holds the stack protector
+  runtime too) and `src/syscall.h` does file reads and fork/exec (it also does
+  directory reads, `stat`, clocks and timeouts).
+
 - Docs: two more statements of docs/METRICS.md came apart from odi-oss. The
   GPON link totals do not start "one second after the boot `gponact`": the
   first sample, which only clears the block, is taken in the `gponact` itself
   (odi-oss `docs/KERNEL.md`, "The GPON link counters"). `gpon_load*` is pinned
-  at 2.00 on the stock firmware only; odi-oss idles near 0 (the same line of
-  `src/cpu_stat.h`).
+  at 2.00 on the stock firmware only; odi-oss idles near 0 (the comment of
+  `src/cpu_stat.h` says so too).
 
 - Comments that said what the code does not do. The header of the bounds in
   `src/metrics_body.h` said every child goes through `drain_bounded()` and has
@@ -36,10 +44,11 @@
   `make test` and `make rules`, and BUILDING.md and AGENTS.md listed only
   `httpd`, `verify`, `isa` and `sums` as what a push runs), `make all` was said
   to be what CI runs on every push, and nothing said that
-  `make silent-client-test` and `make omcicli-test` are not run by CI. AGENTS.md lists every Make target, the layout lists name
-  `metrics.txt`, `grafana/slack.tmpl`, `test/fixtures/` and
-  `.github/dependabot.yml`, and the Makefile comments name every host-tested
-  header and every case of `make omcicli-test`. BUILDING.md said tagging is the
+  `make silent-client-test` and `make omcicli-test` are not run by CI.
+  AGENTS.md lists every Make target, the layout lists name `metrics.txt`,
+  `grafana/slack.tmpl`, `test/fixtures/` and `.github/dependabot.yml`, and the
+  Makefile comments name every host-tested header and every case of
+  `make omcicli-test`. BUILDING.md said tagging is the
   whole release process, with "generated release notes", where the notes are the
   tag's CHANGELOG section after the checklist of AGENTS.md. The Makefile said
   `rc35` prefers `/etc/config/metricsd`, which odi-oss does not do. `/tmp` on

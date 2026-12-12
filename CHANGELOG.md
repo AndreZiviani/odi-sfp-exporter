@@ -2,6 +2,20 @@
 
 ## Unreleased
 
+- Docs: README, DESIGN, METRICS, BUILDING and AGENTS now say what the code
+  does. The binary is about 70 KB, not 8 KB (70,248 bytes at v1.12.0), and a
+  scrape is one `diag` fork plus `omcicli` forks, not "~280 ms of diag". The
+  build uses `-march=mips1`, not a `mips2` ceiling. `gpon_exporter_build_info`
+  is in the METRICS.md reference, "three health gauges" is the exporter's own
+  metrics, and METRICS.md no longer says `omcicli` is not used (it reads the
+  service table, the provisioning and the OLT-G). DESIGN says that any path
+  answers with a full scrape, from every address and without authentication,
+  and that the generic counter parser is not called by a scrape now. The
+  layout lists in AGENTS.md and DESIGN.md include every source header, test and
+  script, and BUILDING.md lists every `make` target. A Makefile comment named
+  a `make pull` target that does not exist, and `stick/exporter-up.sh` said to
+  start from `/etc/inittab` where DESIGN.md installs it from `rc35`.
+
 ## v1.12.0 (2026-11-30)
 
 - Security: SECURITY.md sends reports to odi-oss private vulnerability

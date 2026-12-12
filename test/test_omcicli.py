@@ -18,9 +18,10 @@ NOCLOCK = sys.argv[2] if len(sys.argv) > 2 else None
 STUB = "/bin/omcicli"
 STUB_DIAG = "/bin/diag"
 
-if os.path.exists(STUB):
-    print("FAIL  %s exists; run this in the toolchain image (make omcicli-test)" % STUB)
-    sys.exit(1)
+for f in (STUB, STUB_DIAG):
+    if os.path.exists(f):
+        print("FAIL  %s exists; run this in the toolchain image (make omcicli-test)" % f)
+        sys.exit(1)
 
 vendor = "".join("SERVID %d: Used: %d, (DIR=0, USFID=0, DSFID=0, SERVID=0, UNIMASK=0)\n"
                  % (i, i == 200) for i in range(256))

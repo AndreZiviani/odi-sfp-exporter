@@ -390,6 +390,39 @@ __attribute__((unused)) static void put_u32_fd(int fd, unsigned long v)
  * above), so no ABI trap here -- only the ordinary o32 register/-errno
  * convention already used throughout this file.
  */
+/*
+ * The children kill_and_reap() gave up on: still alive after the SIGKILL, in
+ * uninterruptible sleep in a driver. metricsd does not ignore SIGCHLD, so the
+ * kernel does not reap them when they do exit; they stay zombies until
+ * something waits for them. reap_abandoned() does, for these pids only, at the
+ * start of every scrape. A waitpid(-1) would also do today, since no pid
+ * outlives the call that forked it, but it would take the status of any child
+ * a later caller kept across scrapes; waiting for the pids named here cannot.
+ * A full table drops the oldest pid (a leaked zombie, and only after 16
+ * children stuck at once).
+ */
+#define ABANDONED_MAX 16
+static long abandoned_pids[ABANDONED_MAX];
+static unsigned long abandoned_next;
+
+__attribute__((unused)) static void reap_abandoned(void)
+{
+	unsigned long i;
+
+	for (i = 0; i < ABANDONED_MAX; i++) {
+		long status = 0, r;
+
+		if (!abandoned_pids[i])
+			continue;
+		r = syscall3(__NR_waitpid, abandoned_pids[i], (long)&status,
+			     WNOHANG);
+		/* 0: still alive. A pid, or ECHILD (reaped by someone else):
+		 * nothing left to wait for. */
+		if (r == abandoned_pids[i] || r == -ECHILD)
+			abandoned_pids[i] = 0;
+	}
+}
+
 static void kill_and_reap(long pid)
 {
 	long status = 0;
@@ -398,8 +431,9 @@ static void kill_and_reap(long pid)
 	syscall3(__NR_kill, pid, SIGKILL, 0);
 	/* Bounded too: a child in uninterruptible sleep (a wedged driver)
 	 * does not die at once, and a blocking waitpid() would park the
-	 * exporter behind it all the same. About a second, then it is left
-	 * for the kernel to reap when it does die. */
+	 * exporter behind it all the same. About a second, then it is
+	 * remembered in abandoned_pids and waited for by reap_abandoned() at
+	 * the next scrape. */
 	for (i = 0; i < 50; i++) {
 		long r = syscall3(__NR_waitpid, pid, (long)&status, WNOHANG);
 
@@ -407,6 +441,7 @@ static void kill_and_reap(long pid)
 			return;
 		syscall3(__NR_poll, 0, 0, 20);
 	}
+	abandoned_pids[abandoned_next++ % ABANDONED_MAX] = pid;
 }
 
 /* Without a clock, the waits a deadline hands out: a deadline counted in
@@ -472,8 +507,9 @@ static long drain_bounded(int fd, long pid, char *buf, unsigned long cap,
 	/* Its exit follows at once, unless the child closed its output (or
 	 * the buffer filled) and went on: looked for every 20 ms in what is
 	 * left of the deadline, then killed like a silent child. ECHILD is a
-	 * child the kernel reaped already, for a parent that ignores SIGCHLD:
-	 * it has exited, and its pid is no longer ours to signal. */
+	 * child that is not ours to wait for any more (the kernel reaped it, as
+	 * it does when SIGCHLD was inherited as ignored): it has exited, and
+	 * its pid is no longer ours to signal. */
 	for (;;) {
 		long r = syscall3(__NR_waitpid, pid, (long)&status, WNOHANG);
 
@@ -558,9 +594,9 @@ static long run_to_buf(const char *path, char *const argv[],
  * use can be the last.
  *
  * One deadline, timeout_ms from the start, bounds the whole run: every read,
- * and the exit once the child has closed its output, which run_to_buf
- * waits for without a bound. Past it the child is killed and the answer is
- * -2, as from run_to_buf. Otherwise the bytes read, 0 for a child that
+ * and the exit once the child has closed its output, as run_to_buf bounds
+ * them. Past it the child is killed and the answer is -2, as from
+ * run_to_buf. Otherwise the bytes read, 0 for a child that
  * printed nothing (an exec that failed among them), or -1 when nothing
  * could be started. Without a clock the deadline is a budget of waits of
  * FEED_SLICE_MS, each charged in full, and each wake reads what is already
@@ -641,8 +677,9 @@ static long run_to_feed(const char *path, char *const argv[], int timeout_ms,
 	/* Its exit follows at once, unless the child closed its output and
 	 * went on waiting: looked for every 20 ms in what is left of the
 	 * deadline, then killed like a silent child. ECHILD is a child the
-	 * kernel reaped already, for a parent that ignores SIGCHLD: it has
-	 * exited, and its pid is no longer ours to signal. */
+	 * not ours to wait for any more (the kernel reaped it, as it does when
+	 * SIGCHLD was inherited as ignored): it has exited, and its pid is no
+	 * longer ours to signal. */
 	for (;;) {
 		long r = syscall3(__NR_waitpid, pid, (long)&status, WNOHANG);
 
@@ -672,6 +709,7 @@ static long run_to_feed(const char *path, char *const argv[], int timeout_ms,
  * 5.5x, and it makes an extra metric cost its own work (1-3 ms) instead of
  * another process startup.
  */
+__attribute__((unused))
 static long run_script_to_buf(const char *path, char *const argv[],
 			      const char *script, char *buf, unsigned long cap,
 			      int timeout_ms)

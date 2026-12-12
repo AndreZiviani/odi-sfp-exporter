@@ -119,6 +119,11 @@ $(BUILD)/metricsd-noclock: src/start.S src/metricsd.c $(HDRS) src $(BUILD)/.buil
 	sh scripts/check-hardening.sh $(CROSS) $@
 	$(STRIP) $@
 
+# reap_abandoned() against children that did and did not exit
+# (test/test_reap.c, make reap-test). Never shipped.
+$(BUILD)/test_reap: src/start.S test/test_reap.c $(HDRS) src | $(BUILD)
+	$(CC) $(CFLAGS) $(LDFLAGS) -o $@ $(filter %.S %.c,$^)
+
 $(BUILD):
 	mkdir -p $@
 
@@ -128,7 +133,7 @@ else
 
 RUN   := docker run --rm -v "$(CURDIR)":/src -w /src $(IMAGE)
 
-.PHONY: all httpd image verify isa test silent-client-test omcicli-test rules run deploy shell clean release sums
+.PHONY: all httpd image verify isa test silent-client-test omcicli-test reap-test rules run deploy shell clean release sums
 
 # What you almost always want: the exporter, checked.
 all: httpd verify isa test
@@ -213,6 +218,11 @@ silent-client-test: httpd
 omcicli-test: httpd
 	$(RUN) make IN_CONTAINER=1 BUILD_ID='$(BUILD_ID)' $(BUILD)/metricsd-noclock
 	$(RUN) python3 test/test_omcicli.py $(BIN) $(BUILD)/metricsd-noclock
+
+# The sweep for the children kill_and_reap() gave up on (test/test_reap.c).
+reap-test:
+	$(RUN) make IN_CONTAINER=1 BUILD_ID='$(BUILD_ID)' $(BUILD)/test_reap
+	$(RUN) qemu-mips-static $(BUILD)/test_reap
 
 ## --- moving files ------------------------------------------------------------
 

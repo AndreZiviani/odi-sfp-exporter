@@ -1544,6 +1544,9 @@ static void metric_soc_temp(int fd)
 
 static void emit_metrics(int fd)
 {
+	/* Before anything forks: children an earlier scrape gave up on. */
+	reap_abandoned();
+
 	put_fd(fd, "# HELP gpon_exporter_up Always 1. Confirms the exporter ran.\n"
 		   "# TYPE gpon_exporter_up gauge\n"
 		   "gpon_exporter_up 1\n");

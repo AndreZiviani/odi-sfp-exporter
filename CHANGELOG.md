@@ -2,6 +2,18 @@
 
 ## Unreleased
 
+- Fix: a child that `kill_and_reap()` gave up on after about a second (still
+  alive after the SIGKILL, stuck in a driver) was left a zombie when it did
+  exit, because metricsd does not ignore SIGCHLD and nothing waited for it;
+  each such scrape could leave another. Those pids are now kept (16 at most)
+  and waited for with a non-blocking `waitpid` at the start of every scrape,
+  for those pids only, so no other child can lose its status to the sweep.
+  The comments that said the kernel reaps them, and that `run_to_buf` waits
+  for the exit without a bound, are corrected. `test/test_omcicli.py` also
+  refuses to run where `/bin/diag` exists, as it already did for
+  `/bin/omcicli`, so it cannot delete a real one. New `make reap-test` checks
+  the sweep: an exited pid is reaped, a running one and an unlisted one are
+  left alone.
 - Fix: every child metricsd runs (diag, omcicli, md5sum) is now bounded for
   its whole life, not only while it is silent. The wait for the exit after the
   child closed its output had no bound, so a child that closed stdout and then

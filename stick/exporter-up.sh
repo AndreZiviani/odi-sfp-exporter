@@ -8,8 +8,8 @@
 # download, so it has no working external-CGI path.
 #
 # /var is ramfs, so nothing survives a reboot — the point while iterating. For a
-# permanent install put metricsd in the firmware image and start it from
-# /etc/inittab; see Anime4000/RTL960x Firmware_Mod.
+# permanent install put metricsd in the firmware image and start it from an
+# rc script (rc35); see docs/DESIGN.md, "Permanent install".
 #
 # Written for this stick's busybox, which has no head, tail, pkill, seq, nohup
 # or setsid.

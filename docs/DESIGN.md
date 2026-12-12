@@ -15,7 +15,9 @@ emits both — 479 `mul` and 65 `clz` in a hello world. TinyGo emits them too an
 `-llvm-features=+mips2` does not change its codegen. gccgo produces identical
 output at every `-march` because the instructions come from prebuilt libgo and
 glibc. The general rule: **the runtime library sets the ISA floor, not the
-compiler flag.** The practical ceiling for this device is `-march=mips2`.
+compiler flag.** The build uses `-march=mips1` (Makefile): MIPS-II is itself
+only partly implemented on this core (see "Porting" below), so it is no safer
+a ceiling.
 
 **The stock web server cannot run CGI**, so the exporter carries its own
 listener. boa 0.93.15 contains the entire CGI/1.1 environment —
@@ -30,32 +32,69 @@ Linux 2.6.30.9. Anything linked against a modern libc would also have to respect
 the ISA ceiling. Going freestanding — raw syscalls, no libc at all — removes the
 question entirely, and costs about forty lines.
 
-The result is 8 KB and takes ~280 ms per scrape, most of which is forking
-`diag`.
+The result is about 70 KB (70,248 bytes at v1.12.0, hardening included). A
+scrape forks `diag` once for every optics, state and port metric, and
+`omcicli` for the OMCI service table and what the OLT provisioned; the
+`/proc` metrics cost no fork. See "One fork per scrape" in
+[METRICS.md](METRICS.md) for the timings.
 
 ## Layout
 
 ```
 src/metricsd.c        the exporter: socket, accept loop, HTTP response
-src/metrics_body.h    the metrics themselves; every metric name lives here, except gpon_provision_*
-                      and the GPON link families
+src/metrics_body.h    the scrape: the diag table, the omcicli calls, the /proc/net/dev, load and
+                      uptime metrics and their names, and the order; the headers below render the rest
+src/resetinfo.h       gpon_boot_count and gpon_last_reset_reason from /proc/odi_ramlog_prev; pure, host-tested
+src/meminfo.h         gpon_memory_bytes from /proc/meminfo; pure, host-tested
+src/slot_state.h      the boot-slot metrics from odi-oss /var/run/odi-slot; pure, host-tested
+src/soc_temp.h        the SoC die temperature from the hwmon device rtl9602c_soc; pure, host-tested
+src/host_link.h       the host-port auto-negotiation and safe-mode metrics from odi-oss state files; pure
+src/respawn_state.h   gpon_service_* from odi-oss /var/run/respawn/<name>; pure, host-tested
+src/cpu_stat.h        gpon_cpu_seconds_total from the first line of /proc/stat; pure, host-tested
 src/provision.h       gpon_provision_*: what the OLT provisioned, pure text in and out
-src/gpon_link.h       the GPON link families from /proc/odi_gpon/, pure text in and out
-src/gpon_flow.h       the per-GEM-port families from /proc/odi_gpon/flows, pure text in and out
+src/gpon_link.h       the GPON link counters, alarm and state times from /proc/odi_gpon/; pure
+src/gpon_flow.h       the per-GEM-port families from /proc/odi_gpon/flows; pure, host-tested
+src/image_info.h      gpon_image_info from /etc/odi-build; pure, host-tested
+src/olt_info.h        gpon_olt_info from omcicli mib get 131 (OLT-G); pure, host-tested
+src/srvflow.h         gpon_omci_services from omcicli dump srvflow, and whether it was an answer; pure, host-tested
+src/transceiver.h     the module alarm flags and gpon_transceiver_up from diag pon get transceiver alarm-status; pure, host-tested
 src/wrap.h            octet-counter running total across resets; no MIPS-specific code
+src/confighash.h      config-store files, stat comparison, md5sum parse; no MIPS-specific code
 src/syscall.h         o32 syscall layer, file reads, fork/exec, decimals
 src/start.S           _start and a 6-argument syscall stub for setsockopt
+test/test_transceiver.c host-native test for src/transceiver.h (`make test`)
 test/test_wrap.c      host-native unit test for src/wrap.h (`make test`)
+test/test_resetinfo.c host-native unit test for src/resetinfo.h (`make test`)
+test/test_meminfo.c   host-native unit test for src/meminfo.h (`make test`)
+test/test_confighash.c  host-native unit test for src/confighash.h (`make test`)
+test/test_slot_state.c host-native unit test for src/slot_state.h (`make test`)
+test/test_soc_temp.c  host-native unit test for src/soc_temp.h (`make test`)
+test/test_host_link.c host-native unit test for src/host_link.h (`make test`)
+test/test_respawn_state.c host-native test for src/respawn_state.h against test/fixtures/respawn, with a golden (`make test`)
+test/test_cpu_stat.c  host-native unit test for src/cpu_stat.h (`make test`)
+test/test_image_info.c host-native unit test for src/image_info.h (`make test`)
+test/test_olt_info.c  host-native test for src/olt_info.h against test/fixtures/olt-g-*, with goldens (`make test`)
+test/test_srvflow.c   host-native test for src/srvflow.h: both answer shapes, fed in pieces, and omcicli's own errors (`make test`)
 test/test_metrics.sh  fixture check on the mib_* tables in metrics_body.h
-test/test_provision.c host-native test for src/provision.h against test/fixtures
-test/test_gpon_link.c host-native test for src/gpon_link.h against test/fixtures
-test/test_gpon_flow.c host-native test for src/gpon_flow.h against test/fixtures
+test/test_silent_client.py  the accept loop under qemu-user: a silent client, long requests read late (`make silent-client-test`)
+test/test_omcicli.py  metricsd under qemu-user against stand-ins for /bin/omcicli (`make omcicli-test`)
+test/test_provision.c host-native test for src/provision.h against test/fixtures, with goldens
+test/test_gpon_link.c host-native test for src/gpon_link.h against test/fixtures, with a golden; also the scrape with no /proc files
+test/test_gpon_flow.c host-native test for src/gpon_flow.h against test/fixtures, with a golden
+scripts/check-hardening.sh  checks the hardening flags took effect, before the strip
 scripts/verify.sh     asserts ELF32 / big endian / MIPS / static / no INTERP
 scripts/toolchain-image.sh  prints (and pulls) the pinned toolchain image
 scripts/deploy.sh     push a file to the stick over netcat
 stick/exporter-up.sh  on-device start/stop
-toolchain.env         the toolchain image, pinned by digest (odi-toolchain)
-Makefile              every target above; re-enters itself with IN_CONTAINER=1
+toolchain.env         the toolchain image (odi-toolchain freestanding), pinned by digest
+docs/BUILDING.md      the toolchain image: pulling, building it locally, release targets
+docs/DESIGN.md        why it is built this way, implementation notes, install, porting
+docs/METRICS.md       full metric reference and caveats
+docs/ALERTS.md        the alerting rules: what each alert means, thresholds, dependencies
+prometheus/alerts.yml       Prometheus alerting rules on these metrics
+prometheus/alerts_test.yml  promtool unit tests for them (`make rules`)
+grafana/gpon-stats.json     Grafana dashboard (v2 resource) for these metrics
+Makefile               every target; re-enters itself with IN_CONTAINER=1
 .github/workflows/release.yml   build + gate on every push, publish on v* tags
 ```
 
@@ -77,7 +116,10 @@ the device reports and what is scraped. `/proc/uptime` gets the same treatment.
 
 **The counter parser is generic**: any line whose text after the colon is
 nothing but digits becomes a series. That rejects banners, separators and the
-`RTK.0> command:` prompt without special-casing any of them.
+`RTK.0> command:` prompt without special-casing any of them. It is
+`metric_counters()` in `src/metrics_body.h`, which no scrape calls now (the
+read-and-clear counters it was written for are not exported; see
+[METRICS.md](METRICS.md), "Deliberately not exported").
 
 **`/proc/net/dev` is emitted metric-major**, one pass over the buffer per
 metric. The natural interface-major loop scatters each metric family across the
@@ -157,7 +199,12 @@ sh /tmp/exporter-up.sh 9100
 ```
 
 and scrape `http://<stick>:9100/metrics`. Any path answers; `/metrics` is
-convention. `sh /tmp/exporter-up.sh stop` stops it — the script only ever kills
+convention. The listener binds every address of the stick and has no
+authentication, and **every request, on any path, runs a whole scrape**: a fork
+of `diag` and one or two of `omcicli` (more now and then: `md5sum` when a
+config file changed, `omcicli` for the OLT-G). It serves one client at a time,
+and a client that sends nothing is closed after 5 s. Keep the port to the
+network that scrapes it. `sh /tmp/exporter-up.sh stop` stops it — the script only ever kills
 a pid it recorded itself, since `killall boa`-style cleanup would take down the
 stick's management interface.
 
@@ -263,8 +310,10 @@ grammar uses hyphens where the internal symbol names use underscores
 strings /bin/diag | grep cparser_cmd_
 ```
 
-That lists the command tree. Every command this exporter runs is in
-`src/metrics_body.h`, in one place.
+That lists the command tree. Every `diag` command this exporter runs is in the
+`diag_secs` table of `src/metrics_body.h`, in one place. The `omcicli` commands
+(`dump srvflow`, `provision`, `mib get 131`) and `md5sum` are in the functions
+of the same file that run them.
 
 ## Licence
 

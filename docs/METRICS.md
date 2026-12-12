@@ -171,8 +171,8 @@ of `/bin/md5sum` only when a file changed:
 
 `file` is one of `lastgood.xml` (the service settings: VLAN, LOID, PLOAM
 password), `lastgood_hs.xml` (the hardware identity: GPON serial, MAC) and
-`odi.conf` (the odi-oss only keys, `SYSLOG_SERVER` and `NTP_SERVER`; absent
-until one is set). These are the provisioning identity: losing or silently
+`odi.conf` (the odi-oss only keys, for example `SYSLOG_SERVER` and `NTP_SERVER`;
+absent until one is set). These are the provisioning identity: losing or silently
 changing one is an outage, and they survive everything except an explicit
 write or an erase of the partition. **Only a hash is exported**, never a
 value: the files hold the PLOAM and LOID passwords. Check a label by hand on
@@ -485,11 +485,12 @@ The parse and rendering are `src/respawn_state.h`, tested natively against
 fixtures in the format `respawn.sh` writes (`test/test_respawn_state.c`,
 `test/fixtures/respawn/`).
 
-Plus three health gauges:
+Plus the exporter's own metrics:
 
 | metric | meaning |
 |---|---|
 | `gpon_exporter_up` | always 1 — distinguishes "scraped and found nothing" from "did not scrape" |
+| `gpon_exporter_build_info{version,path}` | always 1; `version` is `git describe` at build time, `path` is `argv[0]`: whether this is the image's `/bin/metricsd` or an `/etc/config/metricsd` override that outlived the image. An `argv[0]` with a quote, backslash or newline in it is reported as `unknown` |
 | `gpon_image_info` | which firmware image this stick was built from, and the component builds inside it |
 | `gpon_diag_up` | 1 when `/bin/diag` ran and at least one section parsed |
 | `gpon_diag_sections_parsed` / `_expected` | how much of the diag scrape was understood |
@@ -636,7 +637,8 @@ is still in `src/metrics_body.h`, unused — and now unnecessary: the
 directions, free-running, 64-bit and non-destructive. That is what the web UI
 was reading all along.
 
-OMCI (`omcicli`) is not used either. Its ANI-G optical values duplicate `diag`
-at 0.002 dB granularity instead of six decimals, and the FEC performance
+`omcicli` is not used for the optics either. Its ANI-G optical values duplicate
+`diag` at 0.002 dB granularity instead of six decimals, and the FEC performance
 monitoring entity that would have justified it (ME 312) has no instances unless
-the OLT creates it.
+the OLT creates it. It is used for the service table, what the OLT provisioned
+and the OLT-G entity (the omcid table above).

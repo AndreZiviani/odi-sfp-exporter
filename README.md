@@ -4,7 +4,7 @@
 [![license: GPL-2.0-or-later](https://img.shields.io/badge/license-GPL--2.0--or--later-blue.svg)](LICENSE)
 
 A Prometheus exporter that runs **on** an RTL9601-based GPON SFP ONU stick,
-rather than scraping one from outside. It is a single 8 KB static binary with
+rather than scraping one from outside. It is a single static binary (about 70 KB) with
 no dependencies — no libc, no shell, no web server — that serves the
 exposition format on its own port and reads the optical diagnostics and
 forwarding counters straight off the device.

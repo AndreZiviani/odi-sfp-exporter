@@ -15,8 +15,9 @@ dependencies of its own.
 It does not build a flashable firmware image. It is part of the
 [odi-oss](https://github.com/AndreZiviani/odi-oss) project, which consumes
 this repo's **releases** (the `metricsd` binary plus `SHA256SUMS`, verified
-before use) rather than its source, and bakes them into a custom image
-alongside the stock vendor firmware and a config UI. If you are looking for
+before use) rather than its source, and bakes them into its open firmware
+image, which is built from source and is not a repack of the stock firmware,
+together with the config UI (`confd`, from odi-ui). If you are looking for
 image-building, flashing, or device-provisioning logic, it lives in that
 other repo, not here.
 
@@ -38,7 +39,7 @@ other repo, not here.
     src/image_info.h      gpon_image_info from /etc/odi-build; pure, host-tested
     src/olt_info.h        gpon_olt_info from omcicli mib get 131 (OLT-G); pure, host-tested
     src/srvflow.h         gpon_omci_services from omcicli dump srvflow, and whether it was an answer; pure, host-tested
-    src/transceiver.h     the module alarm flags and gpon_transceiver_up from diag pon get transceiver alarm-status; pure, host-tested
+    src/transceiver.h     the module alarm flags, limits and monitoring type, and gpon_transceiver_up, from three diag pon get transceiver commands; pure, host-tested
     src/wrap.h            octet-counter running total across resets; no MIPS-specific code
     src/confighash.h      config-store files, stat comparison, md5sum parse; no MIPS-specific code
     src/syscall.h         o32 syscall layer, file reads, fork/exec, decimals
@@ -169,15 +170,23 @@ every tag describe as `unknown`; CI always fetches full history.
   serves the socket, so anything that blocks on a child blocks the whole
   exporter (hardware trial rc3, claro, 2026-09-28: a stuck omcid parked
   `run_to_buf()`'s `read()` forever and metricsd stopped accepting
-  connections entirely, though it was otherwise fine). `run_to_buf()` and
-  `run_script_to_buf()` (`src/syscall.h`) take a `timeout_ms` and poll the
-  child's pipe rather than block on it, SIGKILL + reap on expiry
-  (`drain_bounded()`/`kill_and_reap()`); every new caller must pass a real
-  bound (`OMCICLI_TIMEOUT_MS`, `DIAG_TIMEOUT_MS` in `src/metrics_body.h`) and
-  report the failure as a metric (`gpon_omci_up`, `gpon_diag_up`) rather than
-  going silent. There is no libc `alarm()`/`select()` here -- this is
-  `poll(2)` over the raw o32 syscall layer, which has no MIPS-specific
-  divergence (unlike the socket/IPC calls elsewhere in `src/syscall.h`).
+  connections entirely, though it was otherwise fine). `run_to_buf()`,
+  `run_script_to_buf()` and `run_to_feed()` (`src/syscall.h`) take a
+  `timeout_ms` and poll the child's pipe rather than block on it, SIGKILL +
+  reap on expiry (`drain_bounded()`/`kill_and_reap()`). The bound is not the
+  same in all three: `run_to_feed()` (`omcicli dump srvflow`) has one deadline
+  over the reads and the wait for the exit, while `run_to_buf()` and
+  `run_script_to_buf()` (`diag`, `omcicli provision`, `omcicli mib get 131`,
+  `md5sum`) bound the silence between two reads, and their `waitpid()` after
+  the output closed has no bound, so a child that closes its output and keeps
+  running still holds the exporter. Every new caller must pass a real bound
+  (`OMCICLI_TIMEOUT_MS`, `DIAG_TIMEOUT_MS`, `MD5SUM_TIMEOUT_MS` in
+  `src/metrics_body.h`) and make the failure visible rather than go silent:
+  `gpon_omci_up` and `gpon_diag_up` for the two that have one, the hash or the
+  families left out for `md5sum`, `omcicli provision` and the OLT-G read. There
+  is no libc `alarm()`/`select()` here -- this is `poll(2)` over the raw o32
+  syscall layer, which has no MIPS-specific divergence (unlike the socket/IPC
+  calls elsewhere in `src/syscall.h`).
 
 ## Testing on a stick safely
 

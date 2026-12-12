@@ -2,6 +2,25 @@
 
 ## Unreleased
 
+- Docs: DESIGN.md has a section, "What one request does": the argument and
+  the port, the 5 s wait for the request, the one discarded read, the fixed
+  answer without a length, the 10 s write and 30 s response limits, the close,
+  the order of the scrape with the source and the fork of each part, what is
+  kept between scrapes, and the bounds of the children. Those are not all
+  alike, which AGENTS.md and METRICS.md did not say: only `omcicli dump
+  srvflow` has a deadline over its whole run; `diag`, `omcicli provision`, the
+  OLT-G read and `md5sum` are bounded between two reads of their output, and
+  the wait for their exit after it closes has no bound. AGENTS.md no longer
+  says odi-oss bakes the exporter in "alongside the stock vendor firmware"
+  (odi-oss is open firmware built from source), and the licence note of
+  DESIGN.md names the stock images only. Also corrected there: `/tmp` on the
+  stock firmware is ramfs through `/var/tmp`, an Anime4000 base has its own
+  `rc35`, the frame-size histogram came in v1.1.1, and the oversize counter was
+  another register row counting the same frames (odi-oss `odi_switch_mib.c`),
+  not the same row. The layout lists gain `metrics.txt`, `grafana/slack.tmpl`,
+  `test/fixtures/` and `.github/dependabot.yml`, and say what `src/transceiver.h`
+  does now.
+
 - Docs: the metric reference said things the code or odi-oss do not.
   `gpon_alarm` also carries `sf` and `sd` on an odi-oss kernel that tracks them
   (AndreZiviani/odi-oss#130), not `los`, `lof` and `lom` only.

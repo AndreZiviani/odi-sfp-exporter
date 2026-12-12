@@ -57,7 +57,7 @@ src/gpon_flow.h       the per-GEM-port families from /proc/odi_gpon/flows; pure,
 src/image_info.h      gpon_image_info from /etc/odi-build; pure, host-tested
 src/olt_info.h        gpon_olt_info from omcicli mib get 131 (OLT-G); pure, host-tested
 src/srvflow.h         gpon_omci_services from omcicli dump srvflow, and whether it was an answer; pure, host-tested
-src/transceiver.h     the module alarm flags and gpon_transceiver_up from diag pon get transceiver alarm-status; pure, host-tested
+src/transceiver.h     the module alarm flags, limits and monitoring type, and gpon_transceiver_up, from three diag pon get transceiver commands; pure, host-tested
 src/wrap.h            octet-counter running total across resets; no MIPS-specific code
 src/confighash.h      config-store files, stat comparison, md5sum parse; no MIPS-specific code
 src/syscall.h         o32 syscall layer, file reads, fork/exec, decimals
@@ -94,8 +94,12 @@ docs/ALERTS.md        the alerting rules: what each alert means, thresholds, dep
 prometheus/alerts.yml       Prometheus alerting rules on these metrics
 prometheus/alerts_test.yml  promtool unit tests for them (`make rules`)
 grafana/gpon-stats.json     Grafana dashboard (v2 resource) for these metrics
+grafana/slack.tmpl          Grafana notification template for a Slack contact point (docs/ALERTS.md)
+metrics.txt           an old hand-edited sample scrape, not the current output (see its header)
+test/fixtures/        the /proc and omcicli texts the host tests run against, and their goldens
 Makefile               every target; re-enters itself with IN_CONTAINER=1
 .github/workflows/release.yml   build + gate on every push, publish on v* tags
+.github/dependabot.yml          weekly proposals for updates of the pinned actions
 ```
 
 ## Implementation notes
@@ -135,8 +139,10 @@ reference faults), and `-msoft-float` (RLX cores have no FPU).
 `ifInOctets`/`ifOutOctets`, which odi-oss's kernel driver composes from two
 consecutive 32-bit registers (`odi_switch_mib.c`, `ODI_SW_MIB_WIDE`), as it
 has since its first release; the stock firmware prints them wide too. They do
-not wrap, but port 0's are reset at every PM boundary, and any port by
-`diag mib reset counter` or a driver reload. The exporter tracks the last raw
+not wrap, but they are reset: on the stock firmware port 0's at every PM
+boundary (the vendor `omci_app`; odi-oss omcid reads them and keeps the
+difference instead), and any port by `diag mib reset counter` or a driver
+reload. The exporter tracks the last raw
 reading and a running total per port (`src/wrap.h`, `extend_octets()`): a
 reading that grew adds the difference, and a reading that fell is a reset and
 adds what the register holds now. This rides on the diag invocation the
@@ -160,18 +166,20 @@ last reading; one that ends above the last reading (100, then 200) is not
 seen at all and misses 2^32.
 
 No other MIB counter gets this treatment. Every other family (packets,
-drops, errors, pause frames, the frame-size histogram added in v1.1.0) is a
+drops, errors, pause frames, the frame-size histogram added in v1.1.1) is a
 single, genuinely 32-bit register per `odi_switch_mib.c`; wrapping one of
 those needs a sustained rate many orders of magnitude higher than a GPON
 ONU's ports forward.
 
 **`gpon_port_frames_total` replaces `oversize` as an error kind.**
-`etherStatsRxOversizePkts`/`etherStatsTxOversizePkts` are register aliases
-for the `1519_max` frame-size bucket (`odi_switch_mib.c` maps both the
-"oversize" and "Pkts1519toMax" MIB names to the same counter row) — not a
-distinct error count. Exporting it as
+`etherStatsRxOversizePkts`/`etherStatsTxOversizePkts` counted exactly what the
+`1519_max` frame-size bucket counted (two live counters matched in both
+directions; `odi_switch_mib.c` reads them from different rows, 15 and 12 of
+the receive block and 3 and 20 of the transmit block) — not a distinct error
+count. Exporting it as
 `gpon_port_receive_errors_total{kind="oversize"}` put ordinary tagged
-full-size traffic on error dashboards. v1.1.0 exports the whole
+full-size traffic on error dashboards. v1.1.1 (the first release with the change;
+v1.1.0 was tagged but never published) exports the whole
 `etherStats*Pkts*Octets` histogram (both directions, all seven RFC 1757
 buckets each register names unambiguously) as its own counter family
 instead, and drops `oversize` from the errors kind list.
@@ -180,6 +188,73 @@ instead, and drops `oversize` from the errors kind list.
 silent when wrong: `SOCK_STREAM` is 2 and `SOCK_DGRAM` is 1 (swapped),
 `SOL_SOCKET` is 65535, and `O_CREAT` is 0x100. The CPU is big-endian, so host
 order already is network order — there is no `htons` anywhere.
+
+## What one request does
+
+`metricsd [port]` has one optional argument: a number from 1 to 65535, else
+9100 (a missing, empty, non-numeric, zero or larger one included). Nothing is
+configured by file or by environment, and there is no other flag. It binds every address
+of the stick (`INADDR_ANY`, backlog 8) and serves one client at a time, in
+order. A failing `socket`, `bind` or `listen` prints one line to stdout and
+exits 1; a failing `accept` is waited out for 100 ms and the loop goes on.
+SIGPIPE is ignored, so a client that hangs up mid-response costs that scrape
+and not the process.
+
+Each connection (`src/metricsd.c`):
+
+| step | what happens, and its bound |
+|---|---|
+| request wait | 5 s (`REQUEST_WAIT_MS`) for the client to start sending; one that sends nothing, or hangs up, is closed unanswered |
+| request | one `read()` of up to 511 bytes, then discarded: method, path and headers are never looked at, so every request gets the same answer |
+| response | `HTTP/1.0 200 OK`, `Content-Type: text/plain; version=0.0.4; charset=utf-8`, `Connection: close`, no `Content-Length`, then the scrape as many small `write()`s. One write may block for 10 s (`SEND_WAIT_S`, the socket send timeout), and the whole response has 30 s from the read (`SEND_DEADLINE_S`) when the kernel has a monotonic clock |
+| close | `shutdown(SHUT_WR)`, then what the client still sends is read and dropped until it closes, after 0.5 s of silence (`LINGER_MS`) or 2 s in all (`LINGER_MAX_MS`) |
+
+After a write fails or runs into the 30 s, nothing more is written, the `diag`
+and `omcicli` forks still to come are skipped and the connection is closed at
+once: a client that stopped reading does not hold the stick for a scrape nobody
+reads. (The `md5sum` fork of the config check comes earlier and is not skipped.)
+
+The scrape (`emit_metrics()` in `src/metrics_body.h`) writes, in this order,
+and everything that is not a fork is a read of a few hundred bytes to a few
+KB, bounded by its buffer:
+
+| metrics | source | fork |
+|---|---|---|
+| `gpon_exporter_up`, `gpon_exporter_build_info` | the binary: `BUILD_ID`, `argv[0]` | no |
+| `gpon_image_info` | `/etc/odi-build` | no |
+| boot and committed slot | `/var/run/odi-slot` | no |
+| host port and safe mode | `/var/run/host-autoneg`, `/var/run/safe-mode`, `/etc/config/safe-mode`, `/sys/module/odi_switch/parameters/host_link` | no |
+| `gpon_service_*` | one `getdents64` of `/var/run/respawn` and one read per file | no |
+| uptime, boot count and last reset, load, CPU, memory, network | `/proc/uptime`, `/proc/odi_ramlog_prev` (the first 255 bytes, until one read succeeds), `/proc/loadavg`, `/proc/stat`, `/proc/meminfo`, `/proc/net/dev` | no |
+| `gpon_soc_temperature_*` | `/sys/class/hwmon/hwmon0` to `hwmon7`, `name` then `temp1_*` | no |
+| `gpon_config_*` | `stat` of `/var/config/lastgood.xml`, `lastgood_hs.xml`, `odi.conf` | `md5sum` when a stat differs from the one the cached hash was taken under |
+| optics, ONU state, alarms, switch ports, `gpon_diag_*` | `/bin/diag`, the 11 commands of `diag_secs` on its stdin and `exit` | one |
+| `gpon_omci_up`, `gpon_omci_services` | `/bin/omcicli dump srvflow` | one |
+| `gpon_provision_*`, the GPON link and the per-GEM-port families | `/proc/odi_gpon/status`, `counters`, `flows`, `ploam` into one 16 KB buffer; then `/bin/omcicli provision`, only when the `dump srvflow` above answered | one, in that case |
+| `gpon_olt_info` | `/proc/odi_gpon/status` and `/proc/uptime`; then `/bin/omcicli mib get 131` when the cache says so (METRICS.md, "The OLT") | at most one |
+
+What survives from one scrape to the next, for the life of the process: the
+running totals of the two octet counters (`wrap.h`), the boot count and reset
+reason once read, the config-file hashes and their stat stamps, and the OLT-G
+answer. Everything else is read again on every request. Nothing is written to
+disk: the exporter creates no file.
+
+Every child (`run_to_buf()`, `run_script_to_buf()` and `run_to_feed()` in
+`src/syscall.h`) gets stdout and stderr on one pipe, an empty environment and
+descriptors 3 to 63 closed. The bounds are `DIAG_TIMEOUT_MS` 3 s, `OMCICLI_TIMEOUT_MS`
+2 s and `MD5SUM_TIMEOUT_MS` 2 s (`src/metrics_body.h`), and they do not all
+mean the same:
+
+- `omcicli dump srvflow` has one deadline over its whole run, the reads and the
+  wait for its exit.
+- `diag`, `omcicli provision`, `omcicli mib get 131` and `md5sum` are bounded
+  between two reads of their output: a child that goes quiet for that long is
+  killed. A child that keeps writing at shorter intervals is not cut off, and
+  one that closes its output and goes on running is waited for with no bound.
+
+Past a bound the child is killed (SIGKILL) and reaped, and what it printed is
+dropped. That reads as `gpon_diag_up 0` for `diag`, `gpon_omci_up 0` for
+`dump srvflow`, and as the families, or the hash, left out for the others.
 
 ## Install
 
@@ -200,17 +275,17 @@ sh /tmp/exporter-up.sh 9100
 
 and scrape `http://<stick>:9100/metrics`. Any path answers; `/metrics` is
 convention. The listener binds every address of the stick and has no
-authentication, and **every request, on any path, runs a whole scrape**: a fork
-of `diag` and one or two of `omcicli` (more now and then: `md5sum` when a
-config file changed, `omcicli` for the OLT-G). It serves one client at a time,
-and a client that sends nothing is closed after 5 s. Keep the port to the
-network that scrapes it. `sh /tmp/exporter-up.sh stop` stops it — the script only ever kills
+authentication, and **every request, on any path, runs a whole scrape** (see
+"What one request does": a fork of `diag` and one or two of `omcicli`, more now
+and then). It serves one client at a time, and a client that sends nothing is
+closed after 5 s. Keep the port to the network that scrapes it. `sh /tmp/exporter-up.sh stop` stops it — the script only ever kills
 a pid it recorded itself, since `killall boa`-style cleanup would take down the
 stick's management interface.
 
-Everything lands in `/var`, which is ramfs — the rootfs is read-only squashfs.
-So nothing survives a reboot, which is what you want while iterating, and a bad
-binary cannot brick the stick.
+Everything lands in RAM, in `/tmp` and `/var/exp`: the rootfs is read-only
+squashfs, `/tmp` is a link to `/var/tmp`, and `/var` is ramfs on the stock
+firmware (a capped tmpfs on odi-oss). So nothing survives a reboot, which is
+what you want while iterating, and a bad binary cannot brick the stick.
 
 ### Permanent install
 
@@ -241,8 +316,10 @@ custom/
 ```
 
 `rcS` loops `rc0` through `rc63` and runs whichever exist, and the highest
-script in a stock image is `rc34` — so **`rc35` runs last and no stock file
-needs patching**. Guard the line on a flag file under `/etc/config`, which is a
+script in the vendor image is `rc34` — so **`rc35` runs last and no stock file
+needs patching**. That is a property of the image in front of you: an
+Anime4000 base ships its own `rc35`, and a `custom/etc/init.d/rc35` replaces
+it, so look at the base first. Guard the line on a flag file under `/etc/config`, which is a
 symlink to `/var/config`, the partition that survives reflashing:
 
 ```sh
@@ -327,9 +404,12 @@ called out here and in the source rather than absorbed silently. Nothing else
 derives from another project, and nothing derives from vendor firmware or from
 any GPL source.
 
-This covers the exporter only. The **firmware images** it can be installed into
-are proprietary ODI/Realtek binaries that no licence here reaches — build your
-own from a stock image you already have, rather than redistributing one.
+This covers the exporter only. The **stock firmware images** it can be
+installed into are proprietary ODI/Realtek binaries that no licence here
+reaches — build your own from a stock image you already have, rather than
+redistributing one. The [odi-oss](https://github.com/AndreZiviani/odi-oss)
+image is not one of them: it is open firmware built from source, not a repack
+of the stock one.
 
 ## Acknowledgements
 

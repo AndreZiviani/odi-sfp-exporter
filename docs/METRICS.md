@@ -210,12 +210,13 @@ sets it (`NTP_SERVER`, odi-oss) -- so a write before NTP synced carries a
 The hash is cached against each file's inode, size, mtime and ctime, so
 `md5sum` runs once per boot and again only after a write. jffs2 keeps whole
 seconds; a write that kept all four the same would be missed until the next
-one that does not. `md5sum` is bounded by `MD5SUM_TIMEOUT_MS` (2 s); on a
+one that does not. `md5sum` is killed after `MD5SUM_TIMEOUT_MS` (2 s) without output; on a
 timeout or failure the hash is left out, the mtime is still exported, and the
 next scrape tries again.
 
 From omcid, the odi-oss OMCI daemon, through `/bin/omcicli` (one short fork
-each, bounded at `OMCICLI_TIMEOUT_MS`, 2 s), and from `/proc/odi_gpon/status`:
+each; `OMCICLI_TIMEOUT_MS`, 2 s, is the whole run of `dump srvflow` and the
+silence between two reads of the others), and from `/proc/odi_gpon/status`:
 
 | metric | source |
 |---|---|
@@ -282,7 +283,7 @@ succeeds, never the old OLT. It is also read again after an hour, in case
 those counts restarted at the same sum (odi-oss zeroes them when the driver
 is initialised, which is at boot). A read that fails, or finds no entity, is
 not repeated for a minute unless the counts move again, so an image without
-OLT-G costs at most one bounded (2 s) `omcicli` run a minute, whatever the
+OLT-G costs at most one `omcicli` run (killed after 2 s of silence) a minute, whatever the
 scrape interval; on an image without the status file the answer is kept for
 a minute only. Between reads a scrape costs two small file reads. The
 parsing is `src/olt_info.h`, tested natively (`test/test_olt_info.c`).

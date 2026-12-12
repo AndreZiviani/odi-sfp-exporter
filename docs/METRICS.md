@@ -371,9 +371,11 @@ increase(gpon_onu_state_transitions_total{from="O5"}[1d])            # times the
 
 What to know before alerting on them:
 
-- **The totals count from the first sample**, one second after the boot
-  `gponact`; the first read only clears what the block held. They restart at
-  0 on every boot, which `rate()` treats as a counter reset.
+- **The totals count from the boot `gponact`**: its first sample only clears
+  what the block held and is taken in the `gponact` itself, so nothing the
+  framer counts is lost to it (odi-oss `docs/KERNEL.md`, "The GPON link
+  counters"). They restart at 0 on every boot, which `rate()` treats as a
+  counter reset.
 - **Alarms are read every 100 ms** (and at every interrupt) while the ONU
   is activated, every second otherwise; a loss shorter than that can be
   missed. ONU state times are to the second; transitions are all counted.
@@ -616,11 +618,12 @@ table in `src/metrics_body.h` so they cannot drift apart.
   exactly, and the 64-octet bucket equals `pause_frames` exactly, so no
   other frame from the CPU is short. `OdiPortReceiveErrors` leaves port 3
   undersize out; CRC, fragment and jabber errors on port 3 still count.
-- **`gpon_load*` is pinned and carries no signal.** Linux counts uninterruptible
-  tasks in the load average, and this firmware keeps two kernel threads
-  (`watchdog`, `led_swBlink`) permanently in D state. Load therefore sits at
-  exactly 2.00 forever. Do not alert on it; `gpon_cpu_seconds_total` is the
-  measure of CPU use.
+- **On the stock firmware `gpon_load*` is pinned and carries no signal.** Linux
+  counts uninterruptible tasks in the load average, and that firmware keeps two
+  kernel threads (`watchdog`, `led_swBlink`) permanently in D state. Load
+  therefore sits at exactly 2.00 forever. odi-oss does not: its load idles near
+  0 (the Load averages panel of the dashboard says so). Do not alert on it
+  either way; `gpon_cpu_seconds_total` is the measure of CPU use.
 - **`/proc/net/dev` counters are 32-bit** and wrap at 4.29 GB, because
   `struct net_device_stats` uses `unsigned long` on this platform. Prometheus
   cannot distinguish a wrap from a counter reset, so `rate()` undercounts on a

@@ -2,6 +2,13 @@
 
 ## Unreleased
 
+- Docs: two more statements of docs/METRICS.md came apart from odi-oss. The
+  GPON link totals do not start "one second after the boot `gponact`": the
+  first sample, which only clears the block, is taken in the `gponact` itself
+  (odi-oss `docs/KERNEL.md`, "The GPON link counters"). `gpon_load*` is pinned
+  at 2.00 on the stock firmware only; odi-oss idles near 0 (the same line of
+  `src/cpu_stat.h`).
+
 - Comments that said what the code does not do. The header of the bounds in
   `src/metrics_body.h` said every child goes through `drain_bounded()` and has
   the same bound, `src/syscall.h` said every wait is bounded (the wait for the

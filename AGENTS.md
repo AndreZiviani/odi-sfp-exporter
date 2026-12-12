@@ -178,7 +178,7 @@ every tag describe as `unknown`; CI always fetches full history.
   `docs/DESIGN.md` before changing anything in the metric-formatting path.
 - **Every wait on another process is bounded.** This is single-threaded and
   serves the socket, so anything that blocks on a child blocks the whole
-  exporter (hardware trial rc3, claro, 2026-09-28: a stuck omcid parked
+  exporter (hardware trial rc3, ISP1, 2026-09-28: a stuck omcid parked
   `run_to_buf()`'s `read()` forever and metricsd stopped accepting
   connections entirely, though it was otherwise fine). `run_to_buf()`,
   `run_script_to_buf()` and `run_to_feed()` (`src/syscall.h`) take a

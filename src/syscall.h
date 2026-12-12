@@ -377,7 +377,7 @@ __attribute__((unused)) static void put_u32_fd(int fd, unsigned long v)
  * blind read(), and if nothing arrives in time, SIGKILL the child and reap
  * it rather than leaving the parent parked in read()/waitpid() forever.
  *
- * Found on hardware (rc3, claro, 2026-09-28): omcid can stop answering the
+ * Found on hardware (rc3, ISP1, 2026-09-28): omcid can stop answering the
  * 0x800 queue (see odi-oss CHANGELOG, the vq_ensure() respawn bug), and
  * metricsd's omcicli child then never exits -- run_to_buf()'s read() never
  * returns, so the single-threaded HTTP server never gets back to accept()

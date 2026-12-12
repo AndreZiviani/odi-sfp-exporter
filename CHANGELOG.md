@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+- Docs: an ISP name and the maintainer's domain are out of the repository: the
+  example instance in `grafana/slack.tmpl` is `sfp-isp1.example.com:9100`, and
+  the hardware trial of 2026-09-28 (AGENTS.md, two source comments and the
+  v1.1.2 entry below) is on ISP1, as odi-oss calls that line.
+
 - Docs: the build and test texts claimed more than the targets and the
   workflow do. `make release` was "exactly what CI runs" (CI also runs
   `make test` and `make rules`, and BUILDING.md and AGENTS.md listed only
@@ -583,7 +588,7 @@
 
 ## v1.1.2
 
-- **Every child metricsd forks is now bounded.** Hardware trial (rc3, claro,
+- **Every child metricsd forks is now bounded.** Hardware trial (rc3, ISP1,
   2026-09-28): a stuck omcid (see odi-oss CHANGELOG, the respawn/`vq_ensure()`
   bug) left `run_to_buf()`'s blind `read()` on the `omcicli` child parked
   forever, so the whole exporter -- single-threaded -- stopped accepting new

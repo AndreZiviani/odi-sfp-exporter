@@ -248,8 +248,8 @@ static const struct link_fam link_fams[] = {
 
 #define LINK_NFAMS (sizeof(link_fams) / sizeof(link_fams[0]))
 
-/* The words of the line after its first, at most four. */
-/* Enough for the longest line read by word: pon_id has ten. */
+/* The words of the line after its first, at most LINK_WORDS. Enough for the
+ * longest line read by word: pon_id has ten. */
 #define LINK_WORDS 10
 
 struct link_words {

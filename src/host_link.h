@@ -1,7 +1,7 @@
 /*
  * The host-port auto-negotiation and the safe mode, from the files odi-oss
  * keeps for them (odi-oss docs/TOOLS.md, "host-autoneg.sh" and
- * "safe-mode.sh"; docs/SETTINGS.md has what each state means):
+ * "safe-mode.sh"; odi-oss docs/SETTINGS.md has what each state means):
  *
  *     /var/run/host-autoneg   this boot, KEY=value per line, replaced by a
  *                             rename: setting=on|off (HOST_AUTONEG),

@@ -2,6 +2,23 @@
 
 ## Unreleased
 
+- Comments that said what the code does not do. The header of the bounds in
+  `src/metrics_body.h` said every child goes through `drain_bounded()` and has
+  the same bound, `src/syscall.h` said every wait is bounded (the wait for the
+  exit after the output closed is not, except in `run_to_feed()`) and that
+  diag's output is "a few hundred bytes", and the md5sum comment said the whole
+  config partition is hashed (it is three files). The build-identity comment
+  explained `path` by an `rc35` override odi-oss does not have, the 15-minute
+  reset of port 0's counters was the stock firmware's, and the oversize counter
+  was "the same bucket under another name" (it counts what the bucket counts).
+  "~90 metric families" of diag were series, `src/meminfo.h` said 64 MB where
+  odi-oss says 32 MB, and `src/metricsd.c` said a scrape takes a few seconds
+  and that the listener is forty lines. A comment that opened `link_row_sample()`
+  sat above `link_digits()`, one in `put()` was not a sentence, the 6.9 KB of
+  diag output was measured before the three transceiver commands, and three
+  citations of odi-oss files did not say whose `docs/SETTINGS.md` or
+  `src/omci/respond` they meant.
+
 - Docs: an ISP name and the maintainer's domain are out of the repository: the
   example instance in `grafana/slack.tmpl` is `sfp-isp1.example.com:9100`, and
   the hardware trial of 2026-09-28 (AGENTS.md, two source comments and the

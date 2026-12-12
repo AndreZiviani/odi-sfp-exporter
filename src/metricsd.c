@@ -4,7 +4,7 @@
  * Realtek's boa cannot exec external CGI (it 404s anything typed
  * application/x-httpd-cgi, while serving the same file happily as a static
  * download), so the exporter has to carry its own listener. That turns out to
- * be about forty lines on top of the syscall layer.
+ * be a small amount of code on top of the syscall layer.
  *
  * Still freestanding: no libc, so nothing has to respect the ISA ceiling
  * (-march=mips1, see the Makefile) on our behalf. Single-threaded and serial — Prometheus makes one
@@ -47,7 +47,9 @@ void *memset(void *dst, int c, unsigned long n)
  * A client that stops reading the response is cut off after SEND_WAIT_S on
  * one write, and one that reads only a trickle once the response is not
  * done SEND_DEADLINE_S after the request came in (write_all() then skips
- * the rest of that scrape). A scrape takes a few seconds. */
+ * the rest of that scrape). A scrape of eight diag commands and the /proc
+ * metrics measured 86.5 ms over HTTP on the device (docs/METRICS.md, "One fork
+ * per scrape"). */
 #define REQUEST_WAIT_MS 5000
 #define SEND_WAIT_S     10
 #define SEND_DEADLINE_S 30

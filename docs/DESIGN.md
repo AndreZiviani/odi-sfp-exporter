@@ -30,7 +30,7 @@ the CGI path simply is not wired up. Those strings serve boa's internal
 **There is no libc worth linking.** The stick has uClibc 0.9.30.3 from 2009 on
 Linux 2.6.30.9. Anything linked against a modern libc would also have to respect
 the ISA ceiling. Going freestanding — raw syscalls, no libc at all — removes the
-question entirely, and costs about forty lines.
+question entirely, and costs a small amount of code.
 
 The result is about 70 KB (70,248 bytes at v1.12.0, hardening included). A
 scrape forks `diag` once for every optics, state and port metric, and

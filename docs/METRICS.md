@@ -115,7 +115,7 @@ reads across 5 minutes, and every read taken since, it only ever grew.
 odi-oss's omcid does not work that way as far as its sources show: it reads
 the port 0 counters once a second while a PM entity exists and keeps the
 difference (odi-oss `docs/TOOLS.md`, "Performance monitoring history data"),
-and nothing in `src/omci/respond` clears a switch counter. That is read from
+and nothing in odi-oss `src/omci/respond` clears a switch counter. That is read from
 the code, not measured on a stick. A fall of an octet counter can still come
 from `diag mib reset counter` or a driver reload, which is what the running
 total below is for.
@@ -433,7 +433,7 @@ after `nv commit` so `gpon_uncommitted` drops without a reboot.
 
 The host-port auto-negotiation (`HOST_AUTONEG`) and the safe mode, from the
 files odi-oss keeps for them (odi-oss `docs/TOOLS.md`, "host-autoneg.sh" and
-"safe-mode.sh"; `docs/SETTINGS.md` says what each state means): the state
+"safe-mode.sh"; odi-oss `docs/SETTINGS.md` says what each state means): the state
 of this boot `/var/run/host-autoneg`, the safe-mode flag `/var/run/safe-mode`
 and its record `/etc/config/safe-mode`, and the live link from
 `/sys/module/odi_switch/parameters/host_link`. Small files, no fork:

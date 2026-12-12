@@ -287,9 +287,9 @@ __attribute__((unused)) static void put_fd(int fd, const char *s)
 	write_all(fd, s, str_len(s));
 }
 
-/* Unbuffered by construction — every put() is its own write syscall, which is
- * output already on the wire survives a SIGILL, which is what made mapping
- * this CPU possible in the first place. */
+/* Unbuffered by construction — every put() is its own write syscall, so output
+ * already on the wire survives a SIGILL, which is what made mapping this CPU
+ * possible in the first place. */
 static void put(const char *s)
 {
 	write_all(1, s, str_len(s));
@@ -375,14 +375,17 @@ __attribute__((unused)) static void put_u32_fd(int fd, unsigned long v)
 /*
  * Bounded wait for one child: poll a pipe fd with a timeout instead of a
  * blind read(), and if nothing arrives in time, SIGKILL the child and reap
- * it rather than leaving the parent parked in read()/waitpid() forever.
+ * it rather than leaving the parent parked in read() forever. The wait for the
+ * exit once the output has closed is a plain waitpid() in run_to_buf() and
+ * run_script_to_buf(), with no bound; only run_to_feed() bounds it.
  *
  * Found on hardware (rc3, ISP1, 2026-09-28): omcid can stop answering the
  * 0x800 queue (see odi-oss CHANGELOG, the vq_ensure() respawn bug), and
  * metricsd's omcicli child then never exits -- run_to_buf()'s read() never
  * returns, so the single-threaded HTTP server never gets back to accept()
  * and the whole exporter looks dead, even though the daemon it depends on is
- * merely stuck. Every child metricsd runs now goes through this bound.
+ * merely stuck. The output of every child metricsd runs is now polled, by
+ * drain_bounded() or run_to_feed().
  * poll(2) is not one of the MIPS-divergent syscalls (unlike socket/IPC
  * above), so no ABI trap here -- only the ordinary o32 register/-errno
  * convention already used throughout this file.
@@ -478,8 +481,9 @@ static long run_to_buf(const char *path, char *const argv[],
 
 	/* Drain BEFORE waiting. The other order deadlocks the moment a child
 	 * outgrows the pipe buffer: it blocks in write() while we block in
-	 * waitpid(). diag's output is a few hundred bytes against 64 KB, so it
-	 * would not bite today — which is exactly how it would survive to bite
+	 * waitpid(). What the callers collect here (omcicli provision, the
+	 * OLT-G, md5sum) is under a kilobyte against 64 KB, so it would not bite
+	 * today — which is exactly how it would survive to bite
 	 * someone later. */
 	got = drain_bounded(fds[0], pid, buf, cap, timeout_ms, &timed_out);
 

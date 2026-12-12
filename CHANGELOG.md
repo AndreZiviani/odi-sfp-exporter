@@ -2,6 +2,21 @@
 
 ## Unreleased
 
+- Docs: the alert texts and four dashboard descriptions said what odi-oss does
+  not do. `OdiGponAlarm` (alerts.yml, its test, ALERTS.md) said odi-oss reports
+  `los`, `lof` and `lom` only; it also reports `sf` and `sd` on a kernel that
+  tracks them (AndreZiviani/odi-oss#130). `OdiSafeModeBoot` and
+  `OdiSafeModeUnacknowledged` said a safe-mode boot always opens the default
+  password and comes only from power cycles, and that the safe mode can clear
+  `HOST_AUTONEG` alone: the password is open only after a power cycle, watchdog
+  resets and an unmounted config partition cause it too, and `HOST_SERDES` can
+  be cleared as well (odi-oss `docs/SETTINGS.md`, "Recovery: the safe mode"). In
+  the dashboard, Port Hardware Receive Errors said 64-bit counters (only the
+  octet counters are; these are 32-bit), GPON Alarms by type said a 5 m window
+  where it uses the rate interval, and the oversize kind went in v1.1.1. The
+  header of alerts.yml said every expression joins on job and instance; only
+  the `up` ones do.
+
 - Docs: DESIGN.md has a section, "What one request does": the argument and
   the port, the 5 s wait for the request, the one discarded read, the fixed
   answer without a length, the 10 s write and 30 s response limits, the close,

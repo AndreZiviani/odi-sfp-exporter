@@ -5,9 +5,9 @@
 # depends on. `make rules` checks this file and runs prometheus/alerts_test.yml
 # with promtool, in CI as well.
 #
-# No rule names a job: every expression joins on the job and instance of
-# series metricsd itself exports, so the rules apply to whatever scrape job
-# the sticks are in and to nothing else.
+# No rule names a job: every expression is built on gpon_* series alone or
+# joins `up` with gpon_exporter_up on job and instance, so the rules apply to
+# whatever scrape job the sticks are in and to nothing else.
 #
 # Severity: critical means the service is down or about to be; warning means
 # it still works and something is degrading; info is worth seeing, not worth
@@ -131,10 +131,11 @@ groups:
             {{ $labels.alarm }} has been asserted for 5 minutes. sf and sd
             are signal fail and signal degrade: the ONU raises them when
             the downstream bit error rate crosses the thresholds the OLT
-            set (G.984.3 11.1.3). Only the stock firmware reports them;
-            odi-oss reports los, lof and lom only, so this rule stays silent
-            there. On odi-oss v1.3.0 or later the counters behind the error
-            rate are exported: see gpon_ds_fec_codewords_total and
+            set (G.984.3 11.1.3). The stock firmware reports them, and
+            tx_too_long and tx_mismatch; odi-oss reports sf and sd on a
+            kernel that tracks them (AndreZiviani/odi-oss#130) and never the
+            other two. On odi-oss v1.3.0 or later the counters behind the
+            error rate are exported: see gpon_ds_fec_codewords_total and
             gpon_ds_bip_error_bits_total.
 
       # O5 and no service: the case every other metric looks healthy in
@@ -502,10 +503,12 @@ groups:
             slot-state.sh; otherwise reboot it back.
 
       # A safe-mode boot: odi-oss entered its recovery boot after a run of
-      # short boots, power cycles cut before the kernel had run a minute
-      # (about 60 to 110 s after power-on; safe-mode.sh). For that boot the
-      # PON is off, so the stick carries no traffic, and the web UI and root
-      # accept the default password. From /var/run/safe-mode.
+      # short boots (power cycles cut before the kernel had run a minute,
+      # about 60 to 110 s after power-on), a run of watchdog resets, or a
+      # config partition that did not mount (safe-mode.sh). For that boot the
+      # PON is off, so the stick carries no traffic, and when a power cycle
+      # led into it the web UI and root accept the default password. From
+      # /var/run/safe-mode.
       - alert: OdiSafeModeBoot
         expr: gpon_safe_mode == 1
         for: 1m
@@ -514,14 +517,16 @@ groups:
         annotations:
           summary: "{{ $labels.instance }}: booted in safe mode, the PON is off"
           description: >-
-            {{ $labels.instance }} is on a safe-mode boot: a run of power
-            cycles, each cut before the stick had been up a minute, made it a
-            recovery boot. For this boot the PON is off (no service through
-            this stick), the host port
-            runs auto-negotiation, and the web UI and root accept the default
-            password admin. Nothing saved changed but HOST_AUTONEG, if that
-            was off. If nobody did this on purpose, check the stick power;
-            either way, reboot it to return to the saved configuration.
+            {{ $labels.instance }} is on a safe-mode boot: a run of short
+            boots (power cycles cut before the stick had been up a minute), a
+            run of watchdog resets, or a config partition that did not mount
+            made it a recovery boot. For this boot the PON is off (no service
+            through this stick), the host port runs auto-negotiation, and,
+            when a power cycle led into it, the web UI and root accept the
+            default password admin. Nothing saved changed but HOST_AUTONEG or
+            HOST_SERDES, if one of them made it fire. If nobody did this on
+            purpose, check the stick power; either way, reboot it to return
+            to the saved configuration.
 
       # A safe-mode boot happened and nobody acknowledged it on the web UI
       # (or with safe-mode.sh ack). The stick runs normally again.
@@ -534,9 +539,10 @@ groups:
           summary: "{{ $labels.instance }}: a safe-mode boot was not acknowledged"
           description: >-
             {{ $labels.instance }} booted in safe mode earlier (a run of short
-            power cycles) and is back on its saved configuration, but the record
-            is still there. It may have cleared HOST_AUTONEG. Check what
-            happened, then acknowledge it on the web UI banner.
+            boots or of watchdog resets, or a config partition that did not
+            mount) and is back on its saved configuration, but the record is
+            still there. It may have cleared HOST_AUTONEG or HOST_SERDES. Check
+            what happened, then acknowledge it on the web UI banner.
 
       # The boot fallback: HOST_AUTONEG is off, but this boot found no host
       # link with auto-negotiation off and runs it on instead. The stick is

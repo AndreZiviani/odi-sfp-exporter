@@ -52,8 +52,10 @@ including a healthy stick on which nothing may fire.
 
 `sf` and `sd` are signal fail and signal degrade, raised by the ONU when the
 downstream bit error rate crosses the thresholds the OLT set (G.984.3
-11.1.3). Only the stock firmware reports them; odi-oss reports `los`, `lof`
-and `lom`, so `OdiGponAlarm` cannot fire there. The line counters from odi-oss (METRICS.md, "The GPON
+11.1.3). The stock firmware reports them, with `tx_too_long` and
+`tx_mismatch`; odi-oss reports `sf` and `sd` on a kernel that tracks them
+(AndreZiviani/odi-oss#130) and never the other two, so `OdiGponAlarm` cannot
+fire on an older odi-oss kernel. The line counters from odi-oss (METRICS.md, "The GPON
 link") add what the ONU sees itself: `OdiOnuNoUpstreamGrants` is the stuck
 ONU, and `OdiFecUncorrectable` is data lost on the fibre. Corrected FEC
 codewords and BIP errors are on the dashboard rather than alerted on, since a
@@ -113,8 +115,8 @@ long before it crosses an absolute limit.
 | `OdiRebooted` | info | uptime under 10 min: any reboot, asked for or not |
 | `OdiMemoryLow` | warning | `MemAvailable` under 4 MiB for 10 min; where it is not exported, free + buffers + cached |
 | `OdiUncommittedImage` | warning | `gpon_uncommitted` is 1 for 30 min: a trial boot nobody committed, so the next reset boots the other slot |
-| `OdiSafeModeBoot` | critical | `gpon_safe_mode` is 1 for 1 min: a safe-mode boot, the PON off and the default password in force for that boot |
-| `OdiSafeModeUnacknowledged` | warning | a safe-mode record waits for 30 min after a normal boot: it may have cleared `HOST_AUTONEG` |
+| `OdiSafeModeBoot` | critical | `gpon_safe_mode` is 1 for 1 min: a safe-mode boot, the PON off, and the default password in force for that boot when a power cycle led into it |
+| `OdiSafeModeUnacknowledged` | warning | a safe-mode record waits for 30 min after a normal boot: it may have cleared `HOST_AUTONEG` or `HOST_SERDES` |
 | `OdiHostLinkFallback` | warning | `gpon_host_autoneg_fallback` is 1 for 5 min: `HOST_AUTONEG` is off but the host port runs auto-negotiation this boot |
 
 **Depends on `gpon_last_reset_reason` and `gpon_boot_count`**, which come
@@ -144,11 +146,14 @@ exporter release that exports it and an odi-oss image that writes
 `/var/run/odi-slot`; without both it never fires.
 
 `OdiSafeModeBoot` is critical because the stick carries no service on that
-boot (its PON is off) and accepts the default password, whether someone
-power-cycled it on purpose or its power is failing; a reboot returns it to
-the saved configuration. `OdiSafeModeUnacknowledged` is the reminder after
-it: the record stays until acknowledged on the web UI banner, and the safe
-mode may have cleared `HOST_AUTONEG`. `OdiHostLinkFallback` means the stick
+boot (its PON is off) and, when a power cycle led into it, accepts the default
+password (a run of watchdog resets or a config partition that did not mount
+keeps the saved login), whether someone power-cycled it on purpose or its
+power is failing; a reboot returns it to the saved configuration, and the
+boot reboots by itself at 30 minutes of uptime unless it was acknowledged.
+`OdiSafeModeUnacknowledged` is the reminder after it: the record stays until
+acknowledged on the web UI banner, and the safe mode may have cleared
+`HOST_AUTONEG` or `HOST_SERDES`. `OdiHostLinkFallback` means the stick
 is reachable but not in the host port mode it was set to. All three
 **depend on `gpon_safe_mode`, `gpon_safe_mode_unacknowledged` and
 `gpon_host_autoneg_fallback`**, which need an exporter release that exports

@@ -306,7 +306,7 @@
         "spec": {
           "id": 101,
           "title": "Active Alarms",
-          "description": "Count of GPON alarm flags raised in the last 5 minutes. odi-oss reports los, lof and lom; the stock firmware also reports sf, sd, tx_mismatch and tx_too_long.",
+          "description": "Count of GPON alarm flags raised in the last 5 minutes. odi-oss reports los, lof and lom, and sf and sd on a kernel that tracks them; the stock firmware reports all seven, tx_mismatch and tx_too_long included.",
           "links": [],
           "data": {
             "kind": "QueryGroup",
@@ -404,7 +404,7 @@
         "spec": {
           "id": 102,
           "title": "GPON Alarms by type",
-          "description": "1 = alarm raised at any point in the last 5m window, 0 = clear",
+          "description": "1 = alarm raised at any point in the rate interval of the panel, 0 = clear",
           "links": [],
           "data": {
             "kind": "QueryGroup",
@@ -1054,7 +1054,7 @@
         "spec": {
           "id": 106,
           "title": "Port Hardware Receive Errors",
-          "description": "Hardware port receive error rate by kind (crc_align, fragment, jabber, undersize), 64-bit counters. Undersize on port 3 (the CPU port) is one count per upstream OMCI reply: a 48-byte OMCI message plus FCS is a 52-byte frame, forwarded fine, and the stock firmware counts it the same way. It tracks how often the OLT polls, not a fault (OdiPortReceiveErrors ignores it). Oversize was removed in exporter v1.1.0 (ordinary 1519+ B VLAN-tagged traffic; see gpon_port_frames_total{size=\"1519_max\"}).",
+          "description": "Hardware port receive error rate by kind (crc_align, fragment, jabber, undersize), 32-bit counters. Undersize on port 3 (the CPU port) is one count per upstream OMCI reply: a 48-byte OMCI message plus FCS is a 52-byte frame, forwarded fine, and the stock firmware counts it the same way. It tracks how often the OLT polls, not a fault (OdiPortReceiveErrors ignores it). Oversize was removed in exporter v1.1.1 (ordinary 1519+ B VLAN-tagged traffic; see gpon_port_frames_total{size=\"1519_max\"}).",
           "links": [],
           "data": {
             "kind": "QueryGroup",
@@ -7824,7 +7824,7 @@
         "spec": {
           "id": 721,
           "title": "Safe-mode boot",
-          "description": "1 when this boot is a safe-mode boot: the PON off, the host port on auto-negotiation and the default password in force for that boot only. Red when 1. n/a: the image has no safe mode (nothing exported).",
+          "description": "1 when this boot is a safe-mode boot: the PON off, the host port on auto-negotiation and, when a power cycle led into it, the default password, for that boot only. Red when 1. n/a: the image has no safe mode (nothing exported).",
           "links": [],
           "data": {
             "kind": "QueryGroup",
@@ -7936,7 +7936,7 @@
         "spec": {
           "id": 722,
           "title": "Safe-mode record unacknowledged",
-          "description": "1 while the record of a safe-mode boot waits to be acknowledged (it may have cleared HOST_AUTONEG). Red when 1. n/a: the image has no safe mode (nothing exported).",
+          "description": "1 while the record of a safe-mode boot waits to be acknowledged (it may have cleared HOST_AUTONEG or HOST_SERDES). Red when 1. n/a: the image has no safe mode (nothing exported).",
           "links": [],
           "data": {
             "kind": "QueryGroup",

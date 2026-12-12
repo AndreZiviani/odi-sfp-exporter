@@ -2,6 +2,16 @@
 
 ## Unreleased
 
+- Fix: every child metricsd runs (diag, omcicli, md5sum) is now bounded for
+  its whole life, not only while it is silent. The wait for the exit after the
+  child closed its output had no bound, so a child that closed stdout and then
+  hung held the single-threaded server, and the scrape, forever; a child that
+  kept writing was never cut off either. Reads and the wait for the exit now
+  share one deadline (2 s for omcicli and md5sum, 3 s for diag), past which
+  the child is killed and the answer is reported as no answer, as before. The
+  reap after the kill is bounded too. `make omcicli-test` has a case for each
+  of the two helpers, with a child that closes its output and sleeps.
+
 ## v1.12.0 (2026-11-30)
 
 - Security: SECURITY.md sends reports to odi-oss private vulnerability

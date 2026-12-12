@@ -35,8 +35,9 @@
 
 /*
  * Bounds for every child this exporter forks, in milliseconds. Both go
- * through drain_bounded() (syscall.h): past this budget the child is
- * SIGKILLed and reaped rather than left to hang the single-threaded HTTP
+ * through drain_bounded() (syscall.h), one deadline over the reads and the
+ * wait for the exit: past this budget the child is SIGKILLed and reaped
+ * rather than left to hang the single-threaded HTTP
  * server (found on hardware, rc3, claro, 2026-09-28: a stuck omcid left
  * metricsd parked in read() with 9100 not accepting new connections).
  *

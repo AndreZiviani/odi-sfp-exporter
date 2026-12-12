@@ -1201,9 +1201,9 @@ static void emit_diag_metrics(int fd)
 static void metric_build_info(int fd)
 {
 	emit_header(fd, "gpon_exporter_build_info",
-		    "Always 1. version is `git describe` at build time; path is argv[0], "
-		    "which says whether this is the image's /bin/metricsd or an "
-		    "/etc/config override.", "gauge");
+		    "Always 1. version is `git describe` at build time; path is argv[0]: "
+		    "/bin/metricsd for the image's own copy, anything else for a copy "
+		    "started from another place.", "gauge");
 	put_fd(fd, "gpon_exporter_build_info{version=\"" BUILD_ID "\",path=\"");
 	put_fd(fd, label_safe(exporter_path) ? exporter_path : "unknown");
 	put_fd(fd, "\"} 1\n");
@@ -1272,8 +1272,9 @@ static void metric_reset_info(int fd)
 		return;
 	emit_header(fd, "gpon_last_reset_reason",
 		    "Always 1. reason is why the previous boot ended, as the kernel "
-		    "recorded it: wdt_client (with client), wdt_mem, wdt_userland, "
-		    "reboot, halt, poweroff, panic, oops, power or unknown.",
+		    "recorded it: wdt_client (with client), wdt_mem, wdt_cpu_rx, "
+		    "wdt_userland, reboot, halt, poweroff, panic, oops, power or "
+		    "unknown.",
 		    "gauge");
 	put_fd(fd, "gpon_last_reset_reason{reason=\"");
 	put_fd(fd, reset_info.reason);

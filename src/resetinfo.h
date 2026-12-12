@@ -11,8 +11,8 @@
  *
  * The boot counter counts boots of the image since the last power cycle. The
  * reason is why the previous boot ended, as the kernel recorded it at the
- * moment it knew: wdt_client:<client>, wdt_mem, wdt_userland, reboot, halt,
- * poweroff, panic, oops, power (DRAM lost its contents, a power cycle) or
+ * moment it knew: wdt_client:<client>, wdt_mem, wdt_cpu_rx, wdt_userland,
+ * reboot, halt, poweroff, panic, oops, power (DRAM lost its contents, a power cycle) or
  * unknown (nothing recorded one, e.g. a hang the hardware watchdog caught).
  * An older kernel prints no reason= at all; the reason is then absent rather
  * than guessed.

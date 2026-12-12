@@ -16,7 +16,7 @@ From `/bin/diag`, **all in a single fork per scrape**:
 | `gpon_temperature_celsius` | `diag pon get transceiver temperature` |
 | `gpon_voltage_volts` | `diag pon get transceiver voltage` |
 | `gpon_onu_state` | `diag gpon get onu-state` — the N in O(N); 5 is operational |
-| `gpon_alarm{alarm="..."}` | `diag gpon get alarm-status` — `los`, `lof`, `lom` on odi-oss; the stock firmware also prints `sf`, `sd`, `tx_too_long`, `tx_mismatch`; 1 means asserted |
+| `gpon_alarm{alarm="..."}` | `diag gpon get alarm-status` — `los`, `lof`, `lom` and, on an odi-oss kernel that tracks the signal fail and signal degrade bits (AndreZiviani/odi-oss#130), `sf` and `sd`; the stock firmware prints all seven, `tx_too_long` and `tx_mismatch` among them; 1 means asserted |
 | `gpon_transceiver_alarm{kind="alarm\|warning",condition="..."}` | `diag pon get transceiver alarm-status` — the module's own flags, see below |
 | `gpon_transceiver_rx_los` | same — the module's optical LOS bit (A2h byte 110 bit 1) |
 | `gpon_transceiver_up` | same — 1 when the module answered on I2C, 0 when the read failed |
@@ -88,7 +88,7 @@ first release, and the stock firmware prints them wide too. One read of
 reset (below), so the exporter tracks the last raw reading per port and keeps
 a running total that counts on from where the register fell (`src/wrap.h`;
 see docs/DESIGN.md). The total is the raw reading until the register's first
-reset (port 0's at the first PM boundary, every 15 minutes) and only grows
+reset (on the stock firmware, port 0's at the first PM boundary, every 15 minutes) and only grows
 from then on, so it is no longer the raw value. Every fall is a reset,
 whatever it fell from: none is taken for a 32-bit wrap. Every other MIB
 counter here (packets, drops, errors, pause frames, the frame-size histogram)
@@ -96,10 +96,11 @@ is a single 32-bit register with no such total, because wrapping one of those
 needs a sustained rate many orders of magnitude higher than this hardware
 forwards.
 
-**Port 0's counters are reset every 15 minutes; port 2's are not.** Nothing in
-this exporter does it — `omci_app` does, at each OMCI performance-monitoring
-interval boundary. Caught by sampling `ifOutOctets` against ME24's `IntEndTime`
-once a minute; both flip in the same 60 s window:
+**On the stock firmware, port 0's counters are reset every 15 minutes; port 2's
+are not.** Nothing in this exporter does it — the vendor `omci_app` does, at
+each OMCI performance-monitoring interval boundary. Caught by sampling
+`ifOutOctets` against ME24's `IntEndTime` once a minute, on the stock firmware
+(before odi-oss existed); both flip in the same 60 s window:
 
 ```
 T=11727.56  p0out=487034420  IntEndTime=12
@@ -111,9 +112,17 @@ ME24 `EthPmHistoryData` has an instance and monitors the **UNI**, which is port
 either line tested, which is exactly why port 2 is spared: over 30 consecutive
 reads across 5 minutes, and every read taken since, it only ever grew.
 
+odi-oss's omcid does not work that way as far as its sources show: it reads
+the port 0 counters once a second while a PM entity exists and keeps the
+difference (odi-oss `docs/TOOLS.md`, "Performance monitoring history data"),
+and nothing in `src/omci/respond` clears a switch counter. That is read from
+the code, not measured on a stick. A fall of an octet counter can still come
+from `diag mib reset counter` or a driver reload, which is what the running
+total below is for.
+
 This does not change the metric type. `counter` is right precisely because
 Prometheus detects a counter reset and handles it; the cost is one interval's
-`rate()` every 15 minutes, on the host-side port. The exporter's running total
+`rate()` every 15 minutes, on the host-side port, on the stock firmware. The exporter's running total
 (above) adds only what the register holds after the reset, so it does not
 jump at each boundary. Up to v1.11.0 any fall from a reading of 2^31 or more
 was taken for a 32-bit wrap. From below 2^32 it counted 2^32 minus that
@@ -133,7 +142,7 @@ The device prints 46 counters per port. Only those with an unambiguous unit are
 exported; most of the rest are half-duplex collision counters that mean
 nothing on a SerDes or a PON. Run the command by hand to see them all.
 
-From `/proc`, which costs no fork at all:
+From `/proc` and `/sys`, which cost no fork at all:
 
 | metric | source |
 |---|---|
@@ -436,7 +445,7 @@ and its record `/etc/config/safe-mode`, and the live link from
 | `gpon_host_autoneg_fallback` | 1 when `HOST_AUTONEG` is off but this boot found no link forced and runs auto-negotiation (the boot fallback) |
 | `gpon_host_autoneg_trial` | 1 while a keep-or-revert trial of the mode runs (it reverts by itself unless confirmed) |
 | `gpon_host_autoneg_watch` | 1 while the boot watch is still deciding the mode (up to 10 minutes after a boot with the key off) |
-| `gpon_safe_mode` | 1 on a safe-mode boot: the PON off, the host port on auto-negotiation, the default password, for that boot only |
+| `gpon_safe_mode` | 1 on a safe-mode boot: the PON off, the host port on auto-negotiation, and the default password only when a power cycle led into it (the saved login otherwise), for that boot only |
 | `gpon_safe_mode_unacknowledged` | 1 while the record of a safe-mode boot waits to be acknowledged |
 
 The state file is what says the image has these features: without it (an
@@ -450,8 +459,9 @@ reason. `OdiSafeModeBoot`, `OdiSafeModeUnacknowledged` and
 `src/host_link.h`, tested natively (`test/test_host_link.c`).
 
 The restart state of the respawned daemons, from the files odi-oss keeps in
-`/var/run/respawn/<name>` (one per daemon: confd, dropbear, klogd, metricsd,
-ntpd, omcid, syslogd; written by `respawn.sh` at every start, format in odi-oss
+`/var/run/respawn/<name>` (one per daemon that runs: confd, dropbear,
+klogd, metricsd, omcid, syslogd, and ntpd and igmpd when enabled; written by
+`respawn.sh` at every start, format in odi-oss
 `docs/SETTINGS.md`, "Restart budget"). One directory listing and one small
 tmpfs read per file per scrape, no fork. Every series carries
 `service="<name>"`:
@@ -490,7 +500,7 @@ Plus the exporter's own metrics:
 | metric | meaning |
 |---|---|
 | `gpon_exporter_up` | always 1 — distinguishes "scraped and found nothing" from "did not scrape" |
-| `gpon_exporter_build_info{version,path}` | always 1; `version` is `git describe` at build time, `path` is `argv[0]`: whether this is the image's `/bin/metricsd` or an `/etc/config/metricsd` override that outlived the image. An `argv[0]` with a quote, backslash or newline in it is reported as `unknown` |
+| `gpon_exporter_build_info{version,path}` | always 1; `version` is `git describe` at build time, `path` is `argv[0]`: `/bin/metricsd` for the image's own copy (odi-oss starts it from `/etc/scripts/svc-metricsd.sh`), anything else for a copy started by hand from another place. An `argv[0]` with a quote, backslash or newline in it is reported as `unknown` |
 | `gpon_image_info` | which firmware image this stick was built from, and the component builds inside it |
 | `gpon_diag_up` | 1 when `/bin/diag` ran and at least one section parsed |
 | `gpon_diag_sections_parsed` / `_expected` | how much of the diag scrape was understood |
@@ -518,6 +528,7 @@ series:
 |---|---|
 | `wdt_client` | the kernel watchdog reset the board because a registered client missed its ping deadline; `client` names it (e.g. `client="omcid"`) |
 | `wdt_mem` | the watchdog reset it because `MemAvailable` stayed below the floor |
+| `wdt_cpu_rx` | the watchdog reset it because the switch kept offering frames to the CPU port and the NIC took none for 30 s |
 | `wdt_userland` | the watchdog reset it because userland never confirmed the boot |
 | `reboot`, `halt`, `poweroff` | the `reboot` syscall path (a halt or power-off ends in a watchdog reset about 42 s later) |
 | `panic`, `oops` | a kernel panic, or an oops that did not panic |
@@ -580,7 +591,8 @@ table in `src/metrics_body.h` so they cannot drift apart.
 ## Known caveats
 
 - **`kind="oversize"` was removed from `gpon_port_receive_errors_total` in
-  v1.1.0; it never belonged there.** `etherStatsRxOversizePkts` /
+  v1.1.1 (the first release with the change; v1.1.0 was tagged but never
+  published); it never belonged there.** `etherStatsRxOversizePkts` /
   `etherStatsTxOversizePkts` turned out to be exactly the `1519_max`
   size bucket — two independent live counters matched exactly
   (38605 == 38605 rx, 52482 == 52482 tx) — which is ordinary VLAN-tagged

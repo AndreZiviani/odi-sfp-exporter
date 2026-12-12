@@ -152,7 +152,8 @@ static unsigned long host_link_render(const char *state, int safe_now, int safe_
 			host_link_is(state, "phase", "watch"));
 	host_link_gauge(&o, "gpon_safe_mode",
 			"1 on a safe-mode boot: the PON off, the host port on auto-negotiation, "
-			"the default password, for this boot only.", safe_now ? 1 : 0);
+			"and the default password only when a power cycle led into it, "
+			"for this boot only.", safe_now ? 1 : 0);
 	host_link_gauge(&o, "gpon_safe_mode_unacknowledged",
 			"1 while the record of a safe-mode boot waits to be acknowledged.",
 			safe_record ? 1 : 0);

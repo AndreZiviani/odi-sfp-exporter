@@ -2,6 +2,21 @@
 
 ## Unreleased
 
+- Docs: the metric reference said things the code or odi-oss do not.
+  `gpon_alarm` also carries `sf` and `sd` on an odi-oss kernel that tracks them
+  (AndreZiviani/odi-oss#130), not `los`, `lof` and `lom` only.
+  `gpon_last_reset_reason` can be `wdt_cpu_rx` (the table and the HELP did not
+  list it). `gpon_safe_mode` (table and HELP) said the default password is in
+  force, where odi-oss opens it only when a power cycle led into the boot. The
+  respawn list lacked `igmpd`, and `ntpd` and `igmpd` run only when enabled.
+  `gpon_exporter_build_info{path}` is `/bin/metricsd` for the image's copy; the
+  `/etc/config/metricsd` override it was explained by is not in odi-oss. The
+  15-minute reset of port 0's counters is the stock firmware's `omci_app`: odi-oss
+  omcid reads them and keeps the difference. `kind="oversize"` was removed in
+  v1.1.1, since v1.1.0 was never published. The table headed "From `/proc`" has
+  a `/sys` row and now says so. `metrics.txt` says it is an old hand-edited
+  sample, not the current output.
+
 - Comments and one help string said what the code does not do. The header
   of `src/metrics_body.h` named a `metrics.c` CGI transport that does not
   exist, and its table comment said every metric name lives in `diag_secs`

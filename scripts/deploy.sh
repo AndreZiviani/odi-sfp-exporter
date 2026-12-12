@@ -7,8 +7,9 @@
 # So the stick has to be armed first — there is no service listening on it by
 # default that we could push to unprompted.
 #
-# Everything lands in /tmp: the rootfs is read-only squashfs and /tmp is tmpfs,
-# so a bad binary cannot brick the stick and does not survive a reboot.
+# Everything lands in /tmp: the rootfs is read-only squashfs and /tmp is RAM (a
+# link to /var/tmp, ramfs on the stock firmware), so a bad binary cannot brick
+# the stick and does not survive a reboot.
 
 set -euo pipefail
 

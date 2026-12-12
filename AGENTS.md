@@ -76,8 +76,12 @@ other repo, not here.
     prometheus/alerts.yml       Prometheus alerting rules on these metrics
     prometheus/alerts_test.yml  promtool unit tests for them (`make rules`)
     grafana/gpon-stats.json     Grafana dashboard (v2 resource) for these metrics
-    Makefile               every target (commands below); re-enters itself with IN_CONTAINER=1
+    grafana/slack.tmpl          Grafana notification template for a Slack contact point (docs/ALERTS.md)
+    metrics.txt            an old hand-edited sample scrape, not the current output (see its header)
+    test/fixtures/         the /proc and omcicli texts the host tests run against, and their goldens
+    Makefile               every target; re-enters itself with IN_CONTAINER=1
     .github/workflows/release.yml   build + gate on every push, publish on v* tags
+    .github/dependabot.yml          weekly proposals for updates of the pinned actions
 
 ## Build and test commands
 
@@ -89,18 +93,24 @@ other repo, not here.
                        # NOT instruction legality -- qemu emulates full MIPS32)
     make test         # host-native: the pure-header unit tests + mib_* table fixture check
     make rules        # promtool check + unit tests of prometheus/alerts.yml (Docker)
+    make silent-client-test  # the accept loop under qemu-user (Docker): a silent client, long requests
+    make omcicli-test        # metricsd against stand-ins for /bin/omcicli, under qemu-user (Docker)
     make all          # httpd + verify + isa + test -- what you almost always want
-    make release      # httpd + verify + isa + sums -- exactly what CI runs on a tag
+    make release      # httpd + verify + isa + sums: the build and gates of a tag (CI also runs test and rules)
     make sums         # SHA256SUMS over build/metricsd
+    make deploy BIN=... IP=...   # push a file to the stick over netcat (scripts/deploy.sh)
+    make shell        # a shell in the toolchain container
     make clean
 
 `make test` is host-native (plain `cc`, no Docker, no qemu-user) — it covers
 `src/wrap.h`, `src/resetinfo.h`, `src/confighash.h`, `src/slot_state.h`, `src/soc_temp.h`, `src/host_link.h`,
 `src/respawn_state.h`, `src/cpu_stat.h`, `src/meminfo.h`, `src/provision.h`, `src/gpon_link.h`, `src/gpon_flow.h`, `src/transceiver.h`, `src/image_info.h`, `src/olt_info.h`, `src/srvflow.h` and the `mib_*` tables in
 `src/metrics_body.h`, which have
-no MIPS-specific code. Everything else is still gated by `make all` (or
-`make release`), run on every push and PR via `.github/workflows/release.yml`,
-not only on tags.
+no MIPS-specific code. The rest is gated by the other targets, and
+`.github/workflows/release.yml` runs `make httpd`, `make test`, `make rules`,
+`make verify`, `make isa` and `make sums` on every push and PR, not only on
+tags. It does not run `make silent-client-test` and `make omcicli-test`: those
+two run under qemu-user and are run by hand.
 
 ## Changelog discipline
 
@@ -110,9 +120,9 @@ release moves `## Unreleased` into a version section named after the tag.
 
 ## Release process
 
-Every push and PR builds and gates the binary (`make httpd`, `make verify`,
-`make isa`, `make sums`) so a tag can never fail on something an ordinary
-commit would have caught. Only a `v*` tag publishes a GitHub release, with
+Every push and PR builds and gates the binary (`make httpd`, `make test`,
+`make rules`, `make verify`, `make isa`, `make sums`) so a tag can never fail
+on something an ordinary commit would have caught. Only a `v*` tag publishes a GitHub release, with
 `metricsd`, `SHA256SUMS`, and `stick/exporter-up.sh` as assets. `BUILD_ID` is
 `git describe --tags --always --dirty`, computed on the host (the toolchain
 container has no git history) and compiled in as `gpon_exporter_build_info` --
@@ -193,9 +203,10 @@ every tag describe as `unknown`; CI always fetches full history.
 - **Copy to `/tmp`, never overwrite a running binary in place.**
   `scripts/deploy.sh` pushes over a netcat pipe (the device cannot open
   connections outward, so it listens and this host connects) and lands the
-  file in `/tmp`, which is tmpfs: a bad binary cannot brick the device and
-  does not survive a reboot. `stick/exporter-up.sh` starts/stops it from
-  there.
+  file in `/tmp`, which is RAM (a link to `/var/tmp`, ramfs on the stock
+  firmware): a bad binary cannot brick the device and does not survive a
+  reboot. `stick/exporter-up.sh` copies it to `/var/exp` and starts and stops
+  it there.
 - The rootfs is read-only squashfs and the daemon has no installer of its
   own; there is no in-place replacement to accidentally perform on this
   binary, but keep that same discipline (temp location, verify, then run)
@@ -210,12 +221,13 @@ These are properties of the device's other userland tools, not of this
 exporter, but anyone testing on real hardware needs to know them because
 they are easy to trigger by accident while poking around:
 
-- **`omcicli get tables` wedges the OMCI daemon.** Do not run it against a
-  device you need to stay provisioned.
-- **`diag`, read from a stdin that never closes, spins at 100% CPU.** Any
-  script or shell that pipes to `diag` and leaves stdin open (no EOF, no
-  command) will peg the CPU. Always give it a way to see EOF, or wrap the
-  invocation in a timeout.
+- **`omcicli get tables` wedges the stock (vendor `omci_app`) OMCI daemon.**
+  Do not run it against a device you need to stay provisioned; odi-oss omcid
+  answers it (odi-oss `docs/HACKING.md`).
+- **The stock `diag`, read from a stdin that never closes, spins at 100% CPU.**
+  Any script or shell that pipes to `diag` and leaves stdin open (no EOF, no
+  command) will peg the CPU; odi-oss `diag` waits forever instead. Always give
+  it a way to see EOF, or wrap the invocation in a timeout.
 - **Reading an undecoded SoC register address with `devmem` can stall the
   bus until the hardware watchdog resets the device.** Do not probe
   addresses you cannot already account for.

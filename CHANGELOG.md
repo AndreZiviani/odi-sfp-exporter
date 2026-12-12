@@ -2,6 +2,24 @@
 
 ## Unreleased
 
+- Docs: the build and test texts claimed more than the targets and the
+  workflow do. `make release` was "exactly what CI runs" (CI also runs
+  `make test` and `make rules`, and BUILDING.md and AGENTS.md listed only
+  `httpd`, `verify`, `isa` and `sums` as what a push runs), `make all` was said
+  to be what CI runs on every push, and nothing said that
+  `make silent-client-test` and `make omcicli-test` are not run by CI. AGENTS.md lists every Make target, the layout lists name
+  `metrics.txt`, `grafana/slack.tmpl`, `test/fixtures/` and
+  `.github/dependabot.yml`, and the Makefile comments name every host-tested
+  header and every case of `make omcicli-test`. BUILDING.md said tagging is the
+  whole release process, with "generated release notes", where the notes are the
+  tag's CHANGELOG section after the checklist of AGENTS.md. The Makefile said
+  `rc35` prefers `/etc/config/metricsd`, which odi-oss does not do. `/tmp` on
+  the stick is RAM, ramfs on the stock firmware, not "tmpfs"
+  (`scripts/deploy.sh`, AGENTS.md); `omcicli get tables` wedges only the stock
+  OMCI daemon, and the stock `diag` spins on an open stdin where odi-oss `diag`
+  waits (odi-oss `docs/HACKING.md`). The README said "binaries" for the one
+  binary a release carries and called `make` "build, verify and audit".
+
 - Docs: the alert texts and four dashboard descriptions said what odi-oss does
   not do. `OdiGponAlarm` (alerts.yml, its test, ALERTS.md) said odi-oss reports
   `los`, `lof` and `lom` only; it also reports `sf` and `sd` on a kernel that

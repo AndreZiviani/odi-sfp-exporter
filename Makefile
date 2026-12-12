@@ -22,11 +22,11 @@ PORT      ?= 12345
 BIN  ?= $(BUILD)/metricsd
 
 # Baked into the binary and exported as gpon_exporter_build_info. It exists
-# because the exporter can be updated WITHOUT reflashing — rc35 prefers
-# /etc/config/metricsd, on the jffs2 config partition, over the /bin/metricsd
-# in the image — so an override can outlive the image it was built against with
-# nothing in the metrics to say so. Computed on the host: the toolchain
-# container has no git and no repo history.
+# because the exporter can be replaced WITHOUT reflashing: a copy started by
+# hand, or one a boot script prefers from the config partition (the jffs2
+# partition a reflash does not touch), can outlive the image it was built
+# against with nothing in the metrics to say so. Computed on the host: the
+# toolchain container has no git and no repo history.
 BUILD_ID ?= $(shell git describe --tags --always --dirty 2>/dev/null || echo unknown)
 
 ifeq ($(IN_CONTAINER),1)
@@ -145,9 +145,12 @@ httpd: image
 
 ## --- inspection --------------------------------------------------------------
 
-# src/wrap.h (the octet-counter wraparound logic), src/resetinfo.h (the
-# /proc/odi_ramlog_prev parse), src/confighash.h (the md5sum parse and stat
-# comparison behind gpon_config_info), src/slot_state.h, src/host_link.h, src/respawn_state.h, src/cpu_stat.h, src/provision.h, src/transceiver.h, src/srvflow.h, src/meminfo.h and
+# The pure headers -- src/wrap.h (the octet-counter wraparound logic),
+# src/resetinfo.h (the /proc/odi_ramlog_prev parse), src/confighash.h (the
+# md5sum parse and stat comparison behind gpon_config_info), src/slot_state.h,
+# src/host_link.h, src/respawn_state.h, src/cpu_stat.h, src/soc_temp.h,
+# src/meminfo.h, src/provision.h, src/gpon_link.h, src/gpon_flow.h,
+# src/transceiver.h, src/image_info.h, src/olt_info.h and src/srvflow.h -- and
 # the mib_* tables in src/metrics_body.h have no MIPS-specific code, so they
 # are tested with the HOST compiler -- no Docker, no qemu-user. The
 # test_*.c files are real unit tests; test_metrics.sh is a fixture check on
@@ -199,17 +202,20 @@ run: image
 	@$(RUN) qemu-mips-static $(BIN) $(ARGS)
 
 # The accept loop under qemu-user: a client that connects and sends nothing
-# must not hold the scrapes behind it, and a request longer than one read
-# must still end in a clean close (test/test_silent_client.py).
+# is dropped after its 5 s request wait and the scrape behind it is answered,
+# and a request longer than one read must still end in a clean close
+# (test/test_silent_client.py).
 silent-client-test: httpd
 	$(RUN) python3 test/test_silent_client.py $(BIN)
 
 # What a scrape reports for each way omcicli can answer, under qemu-user
 # with a stand-in /bin/omcicli inside the container (test/test_omcicli.py):
 # the vendor dump with its one service in row 200, odi-oss omcid, omcicli's
-# own error, nothing at all, a child that does not finish in 2 s and one
-# that keeps writing; then an answer with pauses in it, a silent child and
-# the one that keeps writing again, from a build without a clock.
+# own error, nothing at all, a child that does not finish in 2 s, one that
+# closes its output and sleeps, one that says the dump may be incomplete and
+# one that keeps writing, and the answer again with SIGCHLD ignored by the
+# launcher; then an answer with pauses in it, a silent child and the one that
+# keeps writing again, from a build without a clock.
 omcicli-test: httpd
 	$(RUN) make IN_CONTAINER=1 BUILD_ID='$(BUILD_ID)' $(BUILD)/metricsd-noclock
 	$(RUN) python3 test/test_omcicli.py $(BIN) $(BUILD)/metricsd-noclock
@@ -220,14 +226,15 @@ omcicli-test: httpd
 deploy:
 	@scripts/deploy.sh $(BIN) $(if $(IP),$(IP) $(PORT))
 
-# Exactly what the release workflow runs, so a tag cannot fail on something you
-# could have caught locally.
+# The build and the gates the release workflow runs after it (the workflow also
+# runs `make test` and `make rules`), so a tag cannot fail on them for something
+# you could have caught locally.
 #
-# It runs the SAME targets rather than repeating their recipes, which is what
-# made the claim above false: this target rebuilt metricsd with its own command
-# line and left BUILD_ID out, so every binary `make release` produced reported
-# `version="unknown"` while `make httpd` -- what CI actually runs -- stamped it
-# correctly. A copy of a recipe is a copy that drifts.
+# It runs the SAME targets rather than repeating their recipes. This target once
+# rebuilt metricsd with its own command line and left BUILD_ID out, so every
+# binary `make release` produced reported `version="unknown"` while `make httpd`
+# -- what CI actually runs -- stamped it correctly. A copy of a recipe is a copy
+# that drifts.
 release: httpd verify isa sums
 
 # Written inside the container, not on the host. build/ is created by the

@@ -65,9 +65,9 @@ jobs:
       - name: Build
         run: make httpd
 
-      # Host-native: src/wrap.h (the octet-counter wraparound extension) and
-      # the mib_* tables in src/metrics_body.h have no MIPS-specific code, so
-      # this runs with the runner's own gcc -- no Docker, no qemu-user.
+      # Host-native: the pure headers (src/wrap.h, the parsers and renderers)
+      # and the mib_* tables in src/metrics_body.h have no MIPS-specific code,
+      # so this runs with the runner's own gcc -- no Docker, no qemu-user.
       - name: Test
         run: make test
 

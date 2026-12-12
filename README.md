@@ -49,8 +49,8 @@ project for the ODI DFP-34X-2C2 GPON stick.
 
 ## Get it
 
-Every tagged release carries prebuilt static binaries and `exporter-up.sh`,
-the start/stop helper — no toolchain needed:
+Every tagged release carries the prebuilt static binary, `SHA256SUMS` and
+`exporter-up.sh`, the start/stop helper — no toolchain needed:
 
 ```sh
 curl -fsSLO https://github.com/AndreZiviani/odi-sfp-exporter/releases/latest/download/metricsd
@@ -67,9 +67,9 @@ nothing installed on the host, no login or token needed. Works on x86-64 and
 Apple Silicon.
 
 ```sh
-make            # build, verify and audit — the usual case
+make            # build, verify, audit and unit-test — the usual case
 make run        # run the built binary locally under qemu-user
-make release    # everything CI does, including SHA256SUMS
+make release    # build, verify, audit and SHA256SUMS (CI also runs make test and make rules)
 ```
 
 See [docs/BUILDING.md](docs/BUILDING.md) for the toolchain image, all Make

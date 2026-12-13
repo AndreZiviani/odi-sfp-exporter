@@ -1,3 +1,10 @@
+# A sample scrape, edited by hand as the first families were added (last on
+# 2026-09-29, before v1.2.0) and not regenerated since, so it is NOT the current
+# output: it still has kind="oversize" in gpon_port_receive_errors_total
+# (removed in v1.1.1), lacks gpon_port_frames_total, gpon_exporter_build_info
+# and every family added since, and its order, the HELP of
+# gpon_last_reset_reason and the diag section count (8, now 11) differ.
+# docs/METRICS.md is the reference.
 # HELP gpon_exporter_up Always 1. Confirms the exporter ran.
 # TYPE gpon_exporter_up gauge
 gpon_exporter_up 1

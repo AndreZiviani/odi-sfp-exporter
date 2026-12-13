@@ -130,7 +130,7 @@ tests:
           - exp_labels: {severity: warning, job: odi, instance: s1, alarm: sd}
             exp_annotations:
               summary: "s1: GPON alarm sd"
-              description: "sd has been asserted for 5 minutes. sf and sd are signal fail and signal degrade: the ONU raises them when the downstream bit error rate crosses the thresholds the OLT set (G.984.3 11.1.3). Only the stock firmware reports them; odi-oss reports los, lof and lom only, so this rule stays silent there. On odi-oss v1.3.0 or later the counters behind the error rate are exported: see gpon_ds_fec_codewords_total and gpon_ds_bip_error_bits_total."
+              description: "sd has been asserted for 5 minutes. sf and sd are signal fail and signal degrade: the ONU raises them when the downstream bit error rate crosses the thresholds the OLT set (G.984.3 11.1.3). The stock firmware reports them, and tx_too_long and tx_mismatch; odi-oss reports sf and sd on a kernel that tracks them (AndreZiviani/odi-oss#130) and never the other two. On odi-oss v1.3.0 or later the counters behind the error rate are exported: see gpon_ds_fec_codewords_total and gpon_ds_bip_error_bits_total."
       - eval_time: 30m
         alertname: OdiOnuNotOperational
         exp_alerts:
@@ -550,7 +550,7 @@ tests:
           - exp_labels: {severity: critical, job: odi, instance: s1}
             exp_annotations:
               summary: "s1: booted in safe mode, the PON is off"
-              description: "s1 is on a safe-mode boot: a run of power cycles, each cut before the stick had been up a minute, made it a recovery boot. For this boot the PON is off (no service through this stick), the host port runs auto-negotiation, and the web UI and root accept the default password admin. Nothing saved changed but HOST_AUTONEG, if that was off. If nobody did this on purpose, check the stick power; either way, reboot it to return to the saved configuration."
+              description: "s1 is on a safe-mode boot: a run of short boots (power cycles cut before the stick had been up a minute), a run of watchdog resets, or a config partition that did not mount made it a recovery boot. For this boot the PON is off (no service through this stick), the host port runs auto-negotiation, and, when a power cycle led into it, the web UI and root accept the default password admin. Nothing saved changed but HOST_AUTONEG or HOST_SERDES, if one of them made it fire. If nobody did this on purpose, check the stick power; either way, reboot it to return to the saved configuration."
       - {eval_time: 5m, alertname: OdiSafeModeUnacknowledged, exp_alerts: []}
       - {eval_time: 30m, alertname: OdiSafeModeBoot, exp_alerts: []}
       - {eval_time: 40m, alertname: OdiSafeModeUnacknowledged, exp_alerts: []}
@@ -560,7 +560,7 @@ tests:
           - exp_labels: {severity: warning, job: odi, instance: s1}
             exp_annotations:
               summary: "s1: a safe-mode boot was not acknowledged"
-              description: "s1 booted in safe mode earlier (a run of short power cycles) and is back on its saved configuration, but the record is still there. It may have cleared HOST_AUTONEG. Check what happened, then acknowledge it on the web UI banner."
+              description: "s1 booted in safe mode earlier (a run of short boots or of watchdog resets, or a config partition that did not mount) and is back on its saved configuration, but the record is still there. It may have cleared HOST_AUTONEG or HOST_SERDES. Check what happened, then acknowledge it on the web UI banner."
       - {eval_time: 90m, alertname: OdiSafeModeUnacknowledged, exp_alerts: []}
 
   # The boot fallback: a warning after 5 minutes, gone at the next boot that

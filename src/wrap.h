@@ -9,7 +9,8 @@
  * The odi-oss kernel driver composes each from two consecutive 32-bit words
  * (odi_switch_mib.c, ODI_SW_MIB_WIDE), as it has since its first release,
  * and the stock firmware prints them wide too. They do not wrap, but they are
- * reset: port 0 at every PM boundary (omci_app), any port by
+ * reset: on the stock firmware port 0 at every PM boundary (omci_app; odi-oss
+ * omcid reads them and keeps the difference), any port by
  * `diag mib reset counter` or a driver reload. extend_octets() below keeps a
  * running total per port that counts on from where the register fell, so
  * the exported counter only grows. See docs/DESIGN.md and docs/METRICS.md.

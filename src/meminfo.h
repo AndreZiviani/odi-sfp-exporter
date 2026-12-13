@@ -1,7 +1,7 @@
 /*
  * gpon_memory_bytes from /proc/meminfo.
  *
- * On a device with about 64 MB this is the metric most likely to explain a
+ * On a device with about 32 MB this is the metric most likely to explain a
  * reboot, and it costs no fork. The kernel prints kB; the samples are bytes,
  * Prometheus base units, in integer arithmetic:
  *

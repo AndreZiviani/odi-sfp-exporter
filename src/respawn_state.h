@@ -1,7 +1,7 @@
 /*
  * The restart state of the respawned daemons, from the files odi-oss keeps
- * for them (odi-oss rootfs/skeleton/etc/scripts/respawn.sh and docs/SETTINGS.md,
- * "Restart budget"): one file per daemon, /var/run/respawn/<name>, KEY=value
+ * for them (odi-oss rootfs/skeleton/etc/scripts/respawn.sh, and its
+ * docs/SETTINGS.md, "Restart budget"): one file per daemon, /var/run/respawn/<name>, KEY=value
  * lines written at every start of that daemon by a rename:
  *
  *     state=ok|backoff|degraded   as of the latest start

@@ -11,9 +11,9 @@
  *     gpon_cpu_seconds_total{mode="idle"} 5844.16
  *     ...
  *
- * The load average says nothing on this stick (docs/METRICS.md: pinned at
- * 2.00), so this is the measure of how busy the CPU is: the rate of a mode
- * is the share of the time spent in it.
+ * The load average says nothing on the stock firmware (docs/METRICS.md:
+ * pinned at 2.00), so this is the measure of how busy the CPU is: the rate of
+ * a mode is the share of the time spent in it.
  *
  * A tick is 1/USER_HZ of a second, and USER_HZ is 100: the kernel converts
  * its own HZ to it before printing, and for MIPS it is a constant of the

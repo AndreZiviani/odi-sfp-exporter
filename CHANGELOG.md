@@ -2,6 +2,115 @@
 
 ## Unreleased
 
+- Comment in `src/metricsd.c` on `argv[0]` still explained the `path` label of
+  `gpon_exporter_build_info` by an `/etc/config` override, which the other
+  texts of this pass already dropped (odi-oss has none).
+
+- Docs: DESIGN.md and AGENTS.md said every value is passed through as the text
+  `diag` printed. The two octet counters are parsed to 64-bit integers,
+  `gpon_memory_bytes` multiplies kB, and the link, SoC temperature and CPU
+  values move a decimal point: integer work, no float. The layout lists said
+  `src/start.S` is `_start` and a syscall stub (it holds the stack protector
+  runtime too) and `src/syscall.h` does file reads and fork/exec (it also does
+  directory reads, `stat`, clocks and timeouts).
+
+- Docs: two more statements of docs/METRICS.md came apart from odi-oss. The
+  GPON link totals do not start "one second after the boot `gponact`": the
+  first sample, which only clears the block, is taken in the `gponact` itself
+  (odi-oss `docs/KERNEL.md`, "The GPON link counters"). `gpon_load*` is pinned
+  at 2.00 on the stock firmware only; odi-oss idles near 0 (the comment of
+  `src/cpu_stat.h` says so too).
+
+- Comments that said what the code does not do. The header of the bounds in
+  `src/metrics_body.h` said every child goes through `drain_bounded()` and has
+  the same bound, `src/syscall.h` said every wait is bounded (the wait for the
+  exit after the output closed is not, except in `run_to_feed()`) and that
+  diag's output is "a few hundred bytes", and the md5sum comment said the whole
+  config partition is hashed (it is three files). The build-identity comment
+  explained `path` by an `rc35` override odi-oss does not have, the 15-minute
+  reset of port 0's counters was the stock firmware's, and the oversize counter
+  was "the same bucket under another name" (it counts what the bucket counts).
+  "~90 metric families" of diag were series, `src/meminfo.h` said 64 MB where
+  odi-oss says 32 MB, and `src/metricsd.c` said a scrape takes a few seconds
+  and that the listener is forty lines. A comment that opened `link_row_sample()`
+  sat above `link_digits()`, one in `put()` was not a sentence, the 6.9 KB of
+  diag output was measured before the three transceiver commands, and three
+  citations of odi-oss files did not say whose `docs/SETTINGS.md` or
+  `src/omci/respond` they meant.
+
+- Docs: an ISP name and the maintainer's domain are out of the repository: the
+  example instance in `grafana/slack.tmpl` is `sfp-isp1.example.com:9100`, and
+  the hardware trial of 2026-09-28 (AGENTS.md, two source comments and the
+  v1.1.2 entry below) is on ISP1, as odi-oss calls that line.
+
+- Docs: the build and test texts claimed more than the targets and the
+  workflow do. `make release` was "exactly what CI runs" (CI also runs
+  `make test` and `make rules`, and BUILDING.md and AGENTS.md listed only
+  `httpd`, `verify`, `isa` and `sums` as what a push runs), `make all` was said
+  to be what CI runs on every push, and nothing said that
+  `make silent-client-test` and `make omcicli-test` are not run by CI.
+  AGENTS.md lists every Make target, the layout lists name `metrics.txt`,
+  `grafana/slack.tmpl`, `test/fixtures/` and `.github/dependabot.yml`, and the
+  Makefile comments name every host-tested header and every case of
+  `make omcicli-test`. BUILDING.md said tagging is the
+  whole release process, with "generated release notes", where the notes are the
+  tag's CHANGELOG section after the checklist of AGENTS.md. The Makefile said
+  `rc35` prefers `/etc/config/metricsd`, which odi-oss does not do. `/tmp` on
+  the stick is RAM, ramfs on the stock firmware, not "tmpfs"
+  (`scripts/deploy.sh`, AGENTS.md); `omcicli get tables` wedges only the stock
+  OMCI daemon, and the stock `diag` spins on an open stdin where odi-oss `diag`
+  waits (odi-oss `docs/HACKING.md`). The README said "binaries" for the one
+  binary a release carries and called `make` "build, verify and audit".
+
+- Docs: the alert texts and four dashboard descriptions said what odi-oss does
+  not do. `OdiGponAlarm` (alerts.yml, its test, ALERTS.md) said odi-oss reports
+  `los`, `lof` and `lom` only; it also reports `sf` and `sd` on a kernel that
+  tracks them (AndreZiviani/odi-oss#130). `OdiSafeModeBoot` and
+  `OdiSafeModeUnacknowledged` said a safe-mode boot always opens the default
+  password and comes only from power cycles, and that the safe mode can clear
+  `HOST_AUTONEG` alone: the password is open only after a power cycle, watchdog
+  resets and an unmounted config partition cause it too, and `HOST_SERDES` can
+  be cleared as well (odi-oss `docs/SETTINGS.md`, "Recovery: the safe mode"). In
+  the dashboard, Port Hardware Receive Errors said 64-bit counters (only the
+  octet counters are; these are 32-bit), GPON Alarms by type said a 5 m window
+  where it uses the rate interval, and the oversize kind went in v1.1.1. The
+  header of alerts.yml said every expression joins on job and instance; only
+  the `up` ones do.
+
+- Docs: DESIGN.md has a section, "What one request does": the argument and
+  the port, the 5 s wait for the request, the one discarded read, the fixed
+  answer without a length, the 10 s write and 30 s response limits, the close,
+  the order of the scrape with the source and the fork of each part, what is
+  kept between scrapes, and the bounds of the children. Those are not all
+  alike, which AGENTS.md and METRICS.md did not say: only `omcicli dump
+  srvflow` has a deadline over its whole run; `diag`, `omcicli provision`, the
+  OLT-G read and `md5sum` are bounded between two reads of their output, and
+  the wait for their exit after it closes has no bound. AGENTS.md no longer
+  says odi-oss bakes the exporter in "alongside the stock vendor firmware"
+  (odi-oss is open firmware built from source), and the licence note of
+  DESIGN.md names the stock images only. Also corrected there: `/tmp` on the
+  stock firmware is ramfs through `/var/tmp`, an Anime4000 base has its own
+  `rc35`, the frame-size histogram came in v1.1.1, and the oversize counter was
+  another register row counting the same frames (odi-oss `odi_switch_mib.c`),
+  not the same row. The layout lists gain `metrics.txt`, `grafana/slack.tmpl`,
+  `test/fixtures/` and `.github/dependabot.yml`, and say what `src/transceiver.h`
+  does now.
+
+- Docs: the metric reference said things the code or odi-oss do not.
+  `gpon_alarm` also carries `sf` and `sd` on an odi-oss kernel that tracks them
+  (AndreZiviani/odi-oss#130), not `los`, `lof` and `lom` only.
+  `gpon_last_reset_reason` can be `wdt_cpu_rx` (the table and the HELP did not
+  list it). `gpon_safe_mode` (table and HELP) said the default password is in
+  force, where odi-oss opens it only when a power cycle led into the boot. The
+  respawn list lacked `igmpd`, and `ntpd` and `igmpd` run only when enabled.
+  `gpon_exporter_build_info{path}` is `/bin/metricsd` for the image's copy; the
+  `/etc/config/metricsd` override it was explained by is not in odi-oss. The
+  15-minute reset of port 0's counters is the stock firmware's `omci_app`: odi-oss
+  omcid reads them and keeps the difference. `kind="oversize"` was removed in
+  v1.1.1, since v1.1.0 was never published. The table headed "From `/proc`" has
+  a `/sys` row and now says so. `metrics.txt` says it is an old hand-edited
+  sample, not the current output.
+
 - Comments and one help string said what the code does not do. The header
   of `src/metrics_body.h` named a `metrics.c` CGI transport that does not
   exist, and its table comment said every metric name lives in `diag_secs`
@@ -517,7 +626,7 @@
 
 ## v1.1.2
 
-- **Every child metricsd forks is now bounded.** Hardware trial (rc3, claro,
+- **Every child metricsd forks is now bounded.** Hardware trial (rc3, ISP1,
   2026-09-28): a stuck omcid (see odi-oss CHANGELOG, the respawn/`vq_ensure()`
   bug) left `run_to_buf()`'s blind `read()` on the `omcicli` child parked
   forever, so the whole exporter -- single-threaded -- stopped accepting new

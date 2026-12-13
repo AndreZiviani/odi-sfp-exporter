@@ -362,8 +362,6 @@ static void link_put_label_name(const struct prov_out *o, const char *names, int
 	prov_putn(o, names + s, e - s);
 }
 
-/* One sample from the line, if the row matches it. Returns 1 when it did
- * (and, with dry set, only says so). */
 /* The values are 64-bit totals from the driver, up to 20 digits: a
  * prov_digits() check (10 digits, for ids and VLANs) dropped any counter
  * past 9999999999, such as the upstream GEM bytes after a few hours. */
@@ -377,6 +375,8 @@ static int link_digits(const char *s, unsigned long n)
 	return n > 0 && n <= 20;
 }
 
+/* One sample from the line, if the row matches it. Returns 1 when it did
+ * (and, with dry set, only says so). */
 static int link_row_sample(const struct prov_out *o, const char *name,
 			   const struct link_row *r, const char *l, unsigned long n,
 			   int dry)

@@ -43,8 +43,11 @@ difference needs a reason before the change merges.
 
 `.github/workflows/release.yml` pulls the pinned image anonymously — no
 login step. Every push and PR builds and gates the binary (`make httpd`,
-`make verify`, `make isa`, `make sums`), so a tag can never fail on something
-an ordinary commit would have caught.
+`make test`, `make rules`, `make verify`, `make isa`, `make sums`), so a tag
+can never fail on something an ordinary commit would have caught. A pull
+request that changes more than the docs and CI must also update `CHANGELOG.md`
+(a separate job; the label `no-changelog` exempts it). `make silent-client-test`
+and `make omcicli-test` are not part of it: they are run by hand.
 
 ## Targets
 
@@ -74,13 +77,17 @@ printed as UNVERIFIED without failing the target; CI turns that into a warning.
 
 ## Releases
 
-Tagging is the whole process:
+A release is cut only when the maintainer asks for one, after the checklist
+in AGENTS.md ("Release checklist": the changelog complete, `## Unreleased`
+moved into the section named after the tag). Then:
 
-    git tag -a v1.0.0 -m "first release"
+    git tag -s v1.0.0 -m "v1.0.0"
     git push origin v1.0.0
 
 `.github/workflows/release.yml` builds in the same container this repo uses
-locally, runs `verify` and the ISA audit, and publishes the binaries with
-generated release notes. Every push and pull request runs the identical build
-and gates, so a tag cannot fail on something an ordinary commit would have
-caught. Run `make release` first if you want the same answer without pushing.
+locally, runs the tests, `verify` and the ISA audit, and publishes `metricsd`,
+`SHA256SUMS` and `exporter-up.sh`, with the `## v1.0.0` section of
+`CHANGELOG.md` as the release notes (generated notes, when the tag has no such
+section). Every push and pull request runs the identical build and gates, so a
+tag cannot fail on something an ordinary commit would have caught. Run
+`make release` first if you want the build and gates without pushing.

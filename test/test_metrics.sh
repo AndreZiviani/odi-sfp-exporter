@@ -36,8 +36,9 @@ for kind in crc_align fragment jabber undersize; do
 done
 
 # The two octet families must extend through wrap.h, everything else must not
-# (only ifInOctets/ifOutOctets can plausibly wrap inside one scrape interval;
-# see docs/METRICS.md).
+# (only ifInOctets/ifOutOctets are 64-bit registers that fall at a reset; every
+# other family is a plain 32-bit register that is passed through; see
+# docs/METRICS.md).
 awk '
 	/mib_rx_octets, rx_octet_state/ { rx = 1 }
 	/mib_tx_octets, tx_octet_state/ { tx = 1 }

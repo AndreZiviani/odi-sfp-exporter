@@ -32,15 +32,20 @@
 #define DIAG_PATH "/bin/diag"
 
 /*
- * Bounds for every child this exporter forks, in milliseconds. Both go
- * through drain_bounded() (syscall.h): past this budget the child is
- * SIGKILLed and reaped rather than left to hang the single-threaded HTTP
- * server (found on hardware, rc3, claro, 2026-09-28: a stuck omcid left
- * metricsd parked in read() with 9100 not accepting new connections).
+ * Bounds for every child this exporter forks, in milliseconds. They go
+ * through syscall.h, and do not all mean the same: run_to_feed() takes one as
+ * a deadline over the whole run of the child (omcicli dump srvflow);
+ * run_to_buf() and run_script_to_buf() take one as the silence allowed between
+ * two reads of its output (drain_bounded()), and wait for its exit without a
+ * bound once the output has closed. Past a bound the child is SIGKILLed and
+ * reaped rather than left to hang the single-threaded HTTP server (found on
+ * hardware, rc3, ISP1, 2026-09-28: a stuck omcid left metricsd parked in
+ * read() with 9100 not accepting new connections).
  *
  * OMCICLI_TIMEOUT_MS: the exporter's own requirement -- `omcicli dump
- * srvflow` must answer within 2 s of a respawn (odi-oss qemu-test.sh
- * exercises exactly this bound against a real omcid).
+ * srvflow` must answer within 2 s of a respawn (odi-oss src/omci/qemu-test.sh
+ * exercises exactly this bound against a real omcid). It is the bound of
+ * every omcicli call.
  *
  * DIAG_TIMEOUT_MS: diag costs ~32-48 ms per scrape even for the heaviest
  * script measured (run_script_to_buf's comment), so 3 s is over 60x
@@ -51,10 +56,10 @@
 #define OMCICLI_TIMEOUT_MS 2000
 #define DIAG_TIMEOUT_MS    3000
 /*
- * MD5SUM_TIMEOUT_MS: md5sum over the whole config partition is at most
- * 240 KB of input, tens of milliseconds on this CPU, and it runs only when a
- * file changed (metric_config), so 2 s is a bound for a wedged read of the
- * flash, not for a slow hash.
+ * MD5SUM_TIMEOUT_MS: md5sum reads the three config-store files, a part of the
+ * 240 KB partition, tens of milliseconds on this CPU at most, and it runs only
+ * when a file changed (metric_config), so 2 s is a bound for a wedged read of
+ * the flash, not for a slow hash.
  */
 #define MD5SUM_TIMEOUT_MS  2000
 
@@ -62,12 +67,12 @@
  * Build identity, reported as gpon_exporter_build_info.
  *
  * This matters more here than it looks. The exporter can be replaced WITHOUT
- * reflashing: rc35 prefers /etc/config/metricsd — on the jffs2 config
- * partition, which fwu.sh does not touch — over the /bin/metricsd baked into
- * the image. So an override survives both reboots and reflashes, and can end up
- * older than the image it is running on with nothing to say so. Exporting the
- * version AND the path it was started from makes that visible from a query
- * instead of an inspection.
+ * reflashing: a copy started by hand, or one that a boot script prefers from
+ * the config partition (the jffs2 partition a reflash does not touch), can end
+ * up older than the image it is running beside with nothing to say so.
+ * Exporting the version AND the path it was started from (odi-oss starts the
+ * image's own copy as /bin/metricsd, from /etc/scripts/svc-metricsd.sh) makes
+ * that visible from a query instead of an inspection.
  *
  * BUILD_ID comes from `git describe` on the host at build time; see the
  * Makefile.
@@ -546,8 +551,8 @@ next:
  *   - ifInOctets/ifOutOctets are 64-bit: two consecutive registers in
  *     the kernel driver of odi-oss (odi_switch_mib.c, ODI_SW_MIB_WIDE), and
  *     one read of ifInOctets came back 4881693552, past 2^32; the stock
- *     firmware prints them wide too. They do not wrap, but those of port 0 are
- *     reset every 15 minutes, at the PM boundary. The exporter tracks the
+ *     firmware prints them wide too. They do not wrap, but on the stock firmware
+ *     those of port 0 are reset every 15 minutes, at the PM boundary. The exporter tracks the
  *     last raw reading per port and keeps a running total that counts on
  *     from where the register fell (wrap.h, extend_octets()), so the
  *     exported value is the raw one until the first reset of the register and
@@ -630,9 +635,9 @@ static const struct mib_key mib_pause[] = {
 /*
  * Frame-size histogram, both directions in one family. `etherStatsRxOversizePkts`
  * used to be exported as `gpon_port_receive_errors_total{kind="oversize"}`;
- * it is not an error, it is this same "1519_max" bucket under another name --
- * two independent live counters matched it exactly (38605 == 38605 rx,
- * 52482 == 52482 tx) on a stick carrying ordinary VLAN-tagged full-size
+ * it is not an error, it counts exactly what this "1519_max" bucket counts --
+ * two independent live counters matched it (38605 == 38605 rx, 52482 ==
+ * 52482 tx) on a stick carrying ordinary VLAN-tagged full-size
  * traffic. See docs/METRICS.md.
  */
 static const struct mib_key mib_frames[] = {
@@ -932,14 +937,15 @@ static int cmd_is(const char *a, unsigned long alen, const char *b)
  * Whether the diag scrape worked, and how completely.
  *
  * Batching every command into one fork made diag a single failure domain: one
- * hang, crash or missing binary now costs ~90 metric families at once. Their
+ * hang, crash or missing binary now costs every diag metric at once. Their
  * absence is detectable in Prometheus, but absence is a weak signal -- it looks
  * identical to a stick that has not been scraped yet, or to a relabelling
  * mistake, and gpon_exporter_up is hardcoded to 1 so it keeps reporting health
  * that only covers the /proc half.
  *
  * The section count matters as much as the boolean. diag's output is about
- * 6.9 KB into a 16 KB buffer, and a truncated read costs the TAIL sections
+ * 6.9 KB into a 16 KB buffer (measured with eight commands, before the three
+ * transceiver ones), and a truncated read costs the TAIL sections
  * silently -- the mib counter dump is last, so a partial scrape looks like a
  * working one that simply has no forwarding data. Emitting parsed against
  * expected makes that a comparison rather than something you have to notice.
@@ -1126,8 +1132,8 @@ static void emit_diag_metrics(int fd)
 	static char *const argv[] = { "diag", 0 };
 	char script[512];
 	/* Two ports of mib counters are 5856 bytes on their own; the whole
-	 * scrape's output measured about 6.9 KB, so this is a bit over 2x
-	 * headroom. A truncated read costs the tail sections rather than
+	 * scrape's output measured about 6.9 KB with eight commands, before the
+	 * three transceiver ones, so this is a bit over 2x headroom. A truncated read costs the tail sections rather than
 	 * corrupting anything, but the mib dump is last, so headroom matters
 	 * more than it looks. */
 	char buf[16384];
@@ -1201,9 +1207,9 @@ static void emit_diag_metrics(int fd)
 static void metric_build_info(int fd)
 {
 	emit_header(fd, "gpon_exporter_build_info",
-		    "Always 1. version is `git describe` at build time; path is argv[0], "
-		    "which says whether this is the image's /bin/metricsd or an "
-		    "/etc/config override.", "gauge");
+		    "Always 1. version is `git describe` at build time; path is argv[0]: "
+		    "/bin/metricsd for the image's own copy, anything else for a copy "
+		    "started from another place.", "gauge");
 	put_fd(fd, "gpon_exporter_build_info{version=\"" BUILD_ID "\",path=\"");
 	put_fd(fd, label_safe(exporter_path) ? exporter_path : "unknown");
 	put_fd(fd, "\"} 1\n");
@@ -1272,8 +1278,9 @@ static void metric_reset_info(int fd)
 		return;
 	emit_header(fd, "gpon_last_reset_reason",
 		    "Always 1. reason is why the previous boot ended, as the kernel "
-		    "recorded it: wdt_client (with client), wdt_mem, wdt_userland, "
-		    "reboot, halt, poweroff, panic, oops, power or unknown.",
+		    "recorded it: wdt_client (with client), wdt_mem, wdt_cpu_rx, "
+		    "wdt_userland, reboot, halt, poweroff, panic, oops, power or "
+		    "unknown.",
 		    "gauge");
 	put_fd(fd, "gpon_last_reset_reason{reason=\"");
 	put_fd(fd, reset_info.reason);

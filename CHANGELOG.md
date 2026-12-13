@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+- Docs: AGENTS.md, DESIGN.md, METRICS.md and the comment on the bounded wait
+  in `src/syscall.h` describe the bounds as they are after the fix below (one
+  deadline over each whole run, a late child reaped at a later scrape) instead
+  of the silence bound the consistency pass had documented, and
+  `make reap-test` is in the target lists of AGENTS.md and BUILDING.md.
 - Fix: a child that `kill_and_reap()` gave up on after about a second (still
   alive after the SIGKILL, stuck in a driver) was left a zombie when it did
   exit, because metricsd does not ignore SIGCHLD and nothing waited for it;
@@ -52,9 +57,7 @@
 
 - Comments that said what the code does not do. The header of the bounds in
   `src/metrics_body.h` said every child goes through `drain_bounded()` and has
-  the same bound, `src/syscall.h` said every wait is bounded (the wait for the
-  exit after the output closed is not, except in `run_to_feed()`) and that
-  diag's output is "a few hundred bytes", and the md5sum comment said the whole
+  the same bound, `src/syscall.h` said diag's output is "a few hundred bytes", and the md5sum comment said the whole
   config partition is hashed (it is three files). The build-identity comment
   explained `path` by an `rc35` override odi-oss does not have, the 15-minute
   reset of port 0's counters was the stock firmware's, and the oversize counter
@@ -110,11 +113,7 @@
   the port, the 5 s wait for the request, the one discarded read, the fixed
   answer without a length, the 10 s write and 30 s response limits, the close,
   the order of the scrape with the source and the fork of each part, what is
-  kept between scrapes, and the bounds of the children. Those are not all
-  alike, which AGENTS.md and METRICS.md did not say: only `omcicli dump
-  srvflow` has a deadline over its whole run; `diag`, `omcicli provision`, the
-  OLT-G read and `md5sum` are bounded between two reads of their output, and
-  the wait for their exit after it closes has no bound. AGENTS.md no longer
+  kept between scrapes, and the bounds of the children. AGENTS.md no longer
   says odi-oss bakes the exporter in "alongside the stock vendor firmware"
   (odi-oss is open firmware built from source), and the licence note of
   DESIGN.md names the stock images only. Also corrected there: `/tmp` on the

@@ -250,15 +250,14 @@ descriptors 3 to 63 closed. The bounds are `DIAG_TIMEOUT_MS` 3 s,
 `OMCICLI_TIMEOUT_MS` 2 s and `MD5SUM_TIMEOUT_MS` 2 s (`src/metrics_body.h`),
 and they do not all mean the same:
 
-- `omcicli dump srvflow` has one deadline over its whole run, the reads and the
-  wait for its exit.
-- `diag`, `omcicli provision`, `omcicli mib get 131` and `md5sum` are bounded
-  between two reads of their output: a child that goes quiet for that long is
-  killed. A child that keeps writing at shorter intervals is not cut off, and
-  one that closes its output and goes on running is waited for with no bound.
+Every child (`omcicli dump srvflow`, `diag`, `omcicli provision`, `omcicli mib
+get 131`, `md5sum`) has one deadline over its whole run, the reads and the wait
+for its exit, whether it goes quiet, keeps writing or closes its output and
+goes on running.
 
 Past a bound the child is killed (SIGKILL) and reaped, and what it printed is
-dropped. That reads as `gpon_diag_up 0` for `diag`, `gpon_omci_up 0` for
+dropped; a child still alive after the SIGKILL is reaped at the start of a
+later scrape. That reads as `gpon_diag_up 0` for `diag`, `gpon_omci_up 0` for
 `dump srvflow`, and as the families, or the hash, left out for the others.
 
 ## Install

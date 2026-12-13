@@ -46,8 +46,8 @@ login step. Every push and PR builds and gates the binary (`make httpd`,
 `make test`, `make rules`, `make verify`, `make isa`, `make sums`), so a tag
 can never fail on something an ordinary commit would have caught. A pull
 request that changes more than the docs and CI must also update `CHANGELOG.md`
-(a separate job; the label `no-changelog` exempts it). `make silent-client-test`
-and `make omcicli-test` are not part of it: they are run by hand.
+(a separate job; the label `no-changelog` exempts it). `make silent-client-test`,
+`make omcicli-test` and `make reap-test` are not part of it: they are run by hand.
 
 ## Targets
 
@@ -61,6 +61,7 @@ and `make omcicli-test` are not part of it: they are run by hand.
     make run        # execute locally under qemu-user
     make silent-client-test   # the accept loop under qemu-user: silent client, long requests
     make omcicli-test         # a scrape against stand-ins for /bin/omcicli, under qemu-user
+    make reap-test            # the sweep of children metricsd gave up on, under qemu-user
     make deploy BIN=... IP=... # push a file to the stick over netcat
     make release    # httpd, verify, isa and sums: the build and gates CI runs on a tag
     make sums       # SHA256SUMS over build/metricsd

@@ -377,10 +377,10 @@ __attribute__((unused)) static void put_u32_fd(int fd, unsigned long v)
 
 /*
  * Bounded wait for one child: poll a pipe fd with a timeout instead of a
- * blind read(), and if nothing arrives in time, SIGKILL the child and reap
- * it rather than leaving the parent parked in read() forever. The wait for the
- * exit once the output has closed is a plain waitpid() in run_to_buf() and
- * run_script_to_buf(), with no bound; only run_to_feed() bounds it.
+ * blind read(), and if the child has not finished in time, SIGKILL it and
+ * reap it rather than leaving the parent parked in read() forever. The reads
+ * and the wait for the exit share one deadline, in drain_bounded() for
+ * run_to_buf() and run_script_to_buf() and in run_to_feed().
  *
  * Found on hardware (rc3, ISP1, 2026-09-28): omcid can stop answering the
  * 0x800 queue (see odi-oss CHANGELOG, the vq_ensure() respawn bug), and

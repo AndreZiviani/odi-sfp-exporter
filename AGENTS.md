@@ -96,6 +96,7 @@ other repo, not here.
     make rules        # promtool check + unit tests of prometheus/alerts.yml (Docker)
     make silent-client-test  # the accept loop under qemu-user (Docker): a silent client, long requests
     make omcicli-test        # metricsd against stand-ins for /bin/omcicli, under qemu-user (Docker)
+    make reap-test           # reap_abandoned() under qemu-user (Docker)
     make all          # httpd + verify + isa + test -- what you almost always want
     make release      # httpd + verify + isa + sums: the build and gates of a tag (CI also runs test and rules)
     make sums         # SHA256SUMS over build/metricsd
@@ -110,8 +111,8 @@ other repo, not here.
 no MIPS-specific code. The rest is gated by the other targets, and
 `.github/workflows/release.yml` runs `make httpd`, `make test`, `make rules`,
 `make verify`, `make isa` and `make sums` on every push and PR, not only on
-tags. It does not run `make silent-client-test` and `make omcicli-test`: those
-two run under qemu-user and are run by hand.
+tags. It does not run `make silent-client-test`, `make omcicli-test` and
+`make reap-test`: those run under qemu-user and are run by hand.
 
 ## Changelog discipline
 
@@ -185,13 +186,10 @@ every tag describe as `unknown`; CI always fetches full history.
   connections entirely, though it was otherwise fine). `run_to_buf()`,
   `run_script_to_buf()` and `run_to_feed()` (`src/syscall.h`) take a
   `timeout_ms` and poll the child's pipe rather than block on it, SIGKILL +
-  reap on expiry (`drain_bounded()`/`kill_and_reap()`). The bound is not the
-  same in all three: `run_to_feed()` (`omcicli dump srvflow`) has one deadline
-  over the reads and the wait for the exit, while `run_to_buf()` and
-  `run_script_to_buf()` (`diag`, `omcicli provision`, `omcicli mib get 131`,
-  `md5sum`) bound the silence between two reads, and their `waitpid()` after
-  the output closed has no bound, so a child that closes its output and keeps
-  running still holds the exporter. Every new caller must pass a real bound
+  reap on expiry (`drain_bounded()`/`kill_and_reap()`). All three keep one
+  deadline over the reads and the wait for the exit, and a child still alive
+  after its SIGKILL is recorded and reaped at a later scrape
+  (`reap_abandoned()`). Every new caller must pass a real bound
   (`OMCICLI_TIMEOUT_MS`, `DIAG_TIMEOUT_MS`, `MD5SUM_TIMEOUT_MS` in
   `src/metrics_body.h`) and make the failure visible rather than go silent:
   `gpon_omci_up` and `gpon_diag_up` for the two that have one, the hash or the

@@ -11,7 +11,12 @@
   every scrape,
   for those pids only, so no other child can lose its status to the sweep.
   The comments that said the kernel reaps them, and that `run_to_buf` waits
-  for the exit without a bound, are corrected. `test/test_omcicli.py` also
+  for the exit without a bound, are corrected, as are three more: the one on
+  `drain_bounded()` that said a child blocked on a full pipe gets its SIGPIPE
+  (metricsd ignores SIGPIPE and the child inherits that), the one in
+  `run_to_feed()` with a broken sentence about ECHILD, and the bounds comment
+  in `src/metrics_body.h` that said both bounds go through `drain_bounded()`
+  (the `omcicli dump srvflow` one goes through `run_to_feed()`). `test/test_omcicli.py` also
   refuses to run where `/bin/diag` exists, as it already did for
   `/bin/omcicli`, so it cannot delete a real one. New `make reap-test` checks
   the sweep: an exited pid is reaped, a running one and an unlisted one are

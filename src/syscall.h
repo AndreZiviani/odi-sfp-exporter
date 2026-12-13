@@ -476,8 +476,10 @@ static void kill_and_reap(long pid)
  * caller cannot tell a timeout from a short answer from the byte count
  * alone, and silence and "the daemon said no" must not look alike to a
  * metric reader. Takes the descriptor: it is closed here, before the wait
- * for the exit, so a child still blocked in write() on a full buffer gets
- * its SIGPIPE instead of waiting out the deadline.
+ * for the exit, so a child still blocked in write() on a full buffer finds
+ * the pipe closed (a failed write, or SIGPIPE where it is not ignored; metricsd
+ * ignores it and the ignore is inherited through exec) instead of waiting out
+ * the deadline.
  *
  * Without a clock the deadline is a budget of waits of FEED_SLICE_MS, each
  * charged in full (deadline_wait): still finite, if stricter for a child
@@ -693,7 +695,7 @@ static long run_to_feed(const char *path, char *const argv[], int timeout_ms,
 
 	/* Its exit follows at once, unless the child closed its output and
 	 * went on waiting: looked for every 20 ms in what is left of the
-	 * deadline, then killed like a silent child. ECHILD is a child the
+	 * deadline, then killed like a silent child. ECHILD is a child that is
 	 * not ours to wait for any more (the kernel reaped it, as it does when
 	 * SIGCHLD was inherited as ignored): it has exited, and its pid is no
 	 * longer ours to signal. */

@@ -32,7 +32,7 @@ Linux 2.6.30.9. Anything linked against a modern libc would also have to respect
 the ISA ceiling. Going freestanding — raw syscalls, no libc at all — removes the
 question entirely, and costs a small amount of code.
 
-The result is about 70 KB (70,248 bytes at v1.12.0, hardening included). A
+The result is about 70 KB (70,632 bytes in the v1.12.0 release, hardening included). A
 scrape forks `diag` once for every optics, state and port metric, and
 `omcicli` for the OMCI service table and what the OLT provisioned; the
 `/proc` metrics cost no fork. See "One fork per scrape" in

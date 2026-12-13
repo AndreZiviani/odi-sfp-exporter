@@ -120,10 +120,11 @@
   says 2 s.
 
 - Docs: README, DESIGN, METRICS, BUILDING and AGENTS now say what the code
-  does. The binary is about 70 KB, not 8 KB (70,248 bytes at v1.12.0), and a
+  does. The binary is about 70 KB, not 8 KB (70,632 bytes in the v1.12.0 release), and a
   scrape is one `diag` fork plus `omcicli` forks, not "~280 ms of diag". The
   build uses `-march=mips1`, not a `mips2` ceiling. `gpon_exporter_build_info`
-  is in the METRICS.md reference, "three health gauges" is the exporter's own
+  is in the METRICS.md reference (an `argv[0]` with a quote, backslash, newline or
+  carriage return is reported as `unknown`), "three health gauges" is the exporter's own
   metrics, and METRICS.md no longer says `omcicli` is not used (it reads the
   service table, the provisioning and the OLT-G). DESIGN says that any path
   answers with a full scrape, from every address and without authentication,

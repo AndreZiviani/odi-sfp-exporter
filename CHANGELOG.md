@@ -5,8 +5,10 @@
 - Fix: a child that `kill_and_reap()` gave up on after about a second (still
   alive after the SIGKILL, stuck in a driver) was left a zombie when it did
   exit, because metricsd does not ignore SIGCHLD and nothing waited for it;
-  each such scrape could leave another. Those pids are now kept (16 at most)
-  and waited for with a non-blocking `waitpid` at the start of every scrape,
+  each such scrape could leave another. Those pids are now kept (16 at most,
+  in a free slot, so a pid still stuck is not overwritten by later ones that
+  were reaped) and waited for with a non-blocking `waitpid` at the start of
+  every scrape,
   for those pids only, so no other child can lose its status to the sweep.
   The comments that said the kernel reaps them, and that `run_to_buf` waits
   for the exit without a bound, are corrected. `test/test_omcicli.py` also

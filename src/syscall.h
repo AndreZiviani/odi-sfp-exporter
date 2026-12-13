@@ -398,12 +398,29 @@ __attribute__((unused)) static void put_u32_fd(int fd, unsigned long v)
  * start of every scrape. A waitpid(-1) would also do today, since no pid
  * outlives the call that forked it, but it would take the status of any child
  * a later caller kept across scrapes; waiting for the pids named here cannot.
- * A full table drops the oldest pid (a leaked zombie, and only after 16
- * children stuck at once).
+ * A pid takes a free slot; only with all 16 in use is one dropped, the next
+ * in turn (a leaked zombie, and only with 16 children stuck at once).
  */
 #define ABANDONED_MAX 16
 static long abandoned_pids[ABANDONED_MAX];
 static unsigned long abandoned_next;
+
+/* Remember a child that is still alive after the SIGKILL. A free slot first:
+ * a slot index that only counts up would overwrite a child that is still
+ * stuck once 16 others had been abandoned and reaped since, with the table
+ * nearly empty. */
+__attribute__((unused)) static void abandon_pid(long pid)
+{
+	unsigned long i;
+
+	for (i = 0; i < ABANDONED_MAX; i++) {
+		if (!abandoned_pids[i]) {
+			abandoned_pids[i] = pid;
+			return;
+		}
+	}
+	abandoned_pids[abandoned_next++ % ABANDONED_MAX] = pid;
+}
 
 __attribute__((unused)) static void reap_abandoned(void)
 {
@@ -441,7 +458,7 @@ static void kill_and_reap(long pid)
 			return;
 		syscall3(__NR_poll, 0, 0, 20);
 	}
-	abandoned_pids[abandoned_next++ % ABANDONED_MAX] = pid;
+	abandon_pid(pid);
 }
 
 /* Without a clock, the waits a deadline hands out: a deadline counted in

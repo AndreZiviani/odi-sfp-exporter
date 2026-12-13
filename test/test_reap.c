@@ -9,6 +9,9 @@
  *      still there to be collected once it exits
  *   C  exited, not in the table: the sweep does not touch it, which a
  *      waitpid(-1) would have
+ *   D  abandon_pid() takes a free slot: a pid still stuck stays in the table
+ *      however many others are abandoned and reaped after it, and with all
+ *      16 slots in use a new pid still gets in
  *
  * Run by `make reap-test`, inside the toolchain image; exit 0 on pass.
  */
@@ -64,6 +67,50 @@ int main(void)
 	reap_abandoned();
 	check(abandoned_pids[1] == 0, "the pid is dropped once it has exited");
 	check(wnohang(b) == -ECHILD, "and was reaped by the sweep");
+
+	/* D: x stays stuck in slot 0 while 20 more pids come and go. */
+	{
+		long x = child(2500);
+		long ex[ABANDONED_MAX], extra;
+		unsigned long i, used = 0;
+		int kept = 1;
+
+		for (i = 0; i < ABANDONED_MAX; i++)
+			abandoned_pids[i] = 0;
+		abandon_pid(x);
+		for (i = 0; i < 20; i++) {
+			long p = child(0);
+
+			abandon_pid(p);
+			syscall3(__NR_poll, 0, 0, 30);
+			reap_abandoned();
+			kept = kept && abandoned_pids[0] == x;
+		}
+		check(kept, "a pid still stuck stays in the table while 20 others come and go");
+
+		/* The table full of running children, then one more. */
+		for (i = 0; i < ABANDONED_MAX; i++)
+			abandoned_pids[i] = 0;
+		for (i = 0; i < ABANDONED_MAX; i++) {
+			ex[i] = child(1500);
+			abandon_pid(ex[i]);
+		}
+		extra = child(1500);
+		abandon_pid(extra);
+		for (i = 0; i < ABANDONED_MAX; i++)
+			used += abandoned_pids[i] != 0;
+		check(used == ABANDONED_MAX, "a full table stays at 16 pids");
+		for (i = 0, kept = 0; i < ABANDONED_MAX; i++)
+			kept = kept || abandoned_pids[i] == extra;
+		check(kept, "and the new pid is in it");
+
+		/* All of them exit; the sweep empties the table. */
+		syscall3(__NR_poll, 0, 0, 2800);
+		reap_abandoned();
+		for (i = 0, used = 0; i < ABANDONED_MAX; i++)
+			used += abandoned_pids[i] != 0;
+		check(used == 0, "every pid that exited is gone from the table");
+	}
 
 	return failures ? 1 : 0;
 }

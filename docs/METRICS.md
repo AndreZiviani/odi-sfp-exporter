@@ -490,7 +490,7 @@ Plus the exporter's own metrics:
 | metric | meaning |
 |---|---|
 | `gpon_exporter_up` | always 1 — distinguishes "scraped and found nothing" from "did not scrape" |
-| `gpon_exporter_build_info{version,path}` | always 1; `version` is `git describe` at build time, `path` is `argv[0]`: whether this is the image's `/bin/metricsd` or an `/etc/config/metricsd` override that outlived the image. An `argv[0]` with a quote, backslash or newline in it is reported as `unknown` |
+| `gpon_exporter_build_info{version,path}` | always 1; `version` is `git describe` at build time, `path` is `argv[0]`: whether this is the image's `/bin/metricsd` or an `/etc/config/metricsd` override that outlived the image. An `argv[0]` with a quote, backslash, newline or carriage return in it is reported as `unknown` |
 | `gpon_image_info` | which firmware image this stick was built from, and the component builds inside it |
 | `gpon_diag_up` | 1 when `/bin/diag` ran and at least one section parsed |
 | `gpon_diag_sections_parsed` / `_expected` | how much of the diag scrape was understood |

@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+- Comment in `src/metricsd.c` on `argv[0]` still explained the `path` label of
+  `gpon_exporter_build_info` by an `/etc/config` override, which the other
+  texts of this pass already dropped (odi-oss has none).
+
 - Docs: DESIGN.md and AGENTS.md said every value is passed through as the text
   `diag` printed. The two octet counters are parsed to 64-bit integers,
   `gpon_memory_bytes` multiplies kB, and the link, SoC temperature and CPU

@@ -183,7 +183,8 @@ int main(int argc, char **argv)
 	sig_ignore(SIGPIPE);
 
 	/* Reported as the `path` label on gpon_exporter_build_info, so a scrape
-	 * says whether this is the image's binary or an /etc/config override. */
+	 * says whether this is the image's /bin/metricsd or a copy started from
+	 * another place. */
 	if (argc > 0 && argv[0] && argv[0][0])
 		exporter_path = argv[0];
 

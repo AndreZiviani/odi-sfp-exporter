@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+## v1.13.0 (2026-12-12)
+
+- ci: the release job uses softprops/action-gh-release 3.0.5 (was 3.0.4,
+  #47).
 - Docs: AGENTS.md, DESIGN.md, METRICS.md and the comment on the bounded wait
   in `src/syscall.h` describe the bounds as they are after the fix below (one
   deadline over each whole run, a late child reaped at a later scrape) instead

@@ -60,6 +60,7 @@ other repo, not here.
     test/test_metrics.sh  fixture check on the mib_* tables in metrics_body.h
     test/test_silent_client.py  the accept loop under qemu-user: a silent client, long requests read late (`make silent-client-test`)
     test/test_omcicli.py  metricsd under qemu-user against stand-ins for /bin/omcicli (`make omcicli-test`)
+    test/test_reap.c      reap_abandoned() under qemu-user: reaps the listed pids, leaves other children alone, and fills its 16 slots without overwriting a pid still stuck (`make reap-test`)
     test/test_provision.c host-native test for src/provision.h against test/fixtures, with goldens
     test/test_gpon_link.c host-native test for src/gpon_link.h against test/fixtures, with a golden; also the scrape with no /proc files
     test/test_gpon_flow.c host-native test for src/gpon_flow.h against test/fixtures, with a golden

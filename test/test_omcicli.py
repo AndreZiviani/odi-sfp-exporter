@@ -16,10 +16,12 @@ PORT = 19101
 BIN = sys.argv[1]
 NOCLOCK = sys.argv[2] if len(sys.argv) > 2 else None
 STUB = "/bin/omcicli"
+STUB_DIAG = "/bin/diag"
 
-if os.path.exists(STUB):
-    print("FAIL  %s exists; run this in the toolchain image (make omcicli-test)" % STUB)
-    sys.exit(1)
+for f in (STUB, STUB_DIAG):
+    if os.path.exists(f):
+        print("FAIL  %s exists; run this in the toolchain image (make omcicli-test)" % f)
+        sys.exit(1)
 
 vendor = "".join("SERVID %d: Used: %d, (DIR=0, USFID=0, DSFID=0, SERVID=0, UNIMASK=0)\n"
                  % (i, i == 200) for i in range(256))
@@ -113,9 +115,10 @@ def start(sigchld_ignored=False, binary=BIN):
     return p
 
 
-def stub(srvflow):
+def stub(srvflow, other="exit 0"):
+    # other: what any command but `dump srvflow` does (`provision`, `mib get`).
     with open(STUB, "w") as f:
-        f.write('#!/bin/sh\n[ "$1 $2" = "dump srvflow" ] || exit 0\n' + srvflow + "\n")
+        f.write('#!/bin/sh\n[ "$1 $2" = "dump srvflow" ] || { ' + other + '; }\n' + srvflow + "\n")
     os.chmod(STUB, 0o755)
 
 
@@ -159,6 +162,33 @@ try:
         print("FAIL  a child that keeps writing: up %s after %.1f s; want 0 after 2 s"
               % (sample(body, "gpon_omci_up"), took))
         fail = 1
+
+    # A child that closes its output and then hangs, behind the run_to_buf
+    # path (`provision`, which runs once srvflow answered) and the
+    # run_script_to_buf path (diag): the read ends at the EOF, and the wait
+    # for the exit had no bound, so the scrape never came back. Each is
+    # bounded by its own timeout now (2 s, 3 s) and the scrape still serves.
+    for what, other, diag in (
+            ("run_to_buf: provision closes its output, then hangs",
+             "exec >&- 2>&-; exec sleep 10", None),
+            ("run_script_to_buf: diag closes its output, then hangs",
+             "exit 0", "cat >/dev/null; exec >&- 2>&-; exec sleep 10")):
+        stub("cat <<'X'\n" + odi_two + "X\n", other)
+        if diag:
+            with open(STUB_DIAG, "w") as f:
+                f.write("#!/bin/sh\n" + diag + "\n")
+            os.chmod(STUB_DIAG, 0o755)
+        t0 = time.monotonic()
+        body = scrape()
+        took = time.monotonic() - t0
+        if os.path.exists(STUB_DIAG):
+            os.remove(STUB_DIAG)
+        if sample(body, "gpon_omci_up") == "1" and 1.8 <= took < 8:
+            print("ok    %s (%.1f s)" % (what, took))
+        else:
+            print("FAIL  %s: up %s after %.1f s; want 1 after 2 to 3 s"
+                  % (what, sample(body, "gpon_omci_up"), took))
+            fail = 1
 
     # The same answer from a metricsd whose children the kernel reaps: it
     # has exited, and the answer stands. It was taken for a child that would
@@ -208,6 +238,7 @@ finally:
     if d:
         d.kill()
         d.wait()
-    if os.path.exists(STUB):
-        os.remove(STUB)
+    for f in (STUB, STUB_DIAG):
+        if os.path.exists(f):
+            os.remove(f)
 sys.exit(fail)

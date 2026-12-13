@@ -372,6 +372,9 @@ __attribute__((unused)) static void put_u32_fd(int fd, unsigned long v)
 		write_all(fd, &tmp[i], 1);
 }
 
+#define WNOHANG 1
+#define ECHILD  10
+
 /*
  * Bounded wait for one child: poll a pipe fd with a timeout instead of a
  * blind read(), and if nothing arrives in time, SIGKILL the child and reap
@@ -390,24 +393,106 @@ __attribute__((unused)) static void put_u32_fd(int fd, unsigned long v)
  * above), so no ABI trap here -- only the ordinary o32 register/-errno
  * convention already used throughout this file.
  */
+/*
+ * The children kill_and_reap() gave up on: still alive after the SIGKILL, in
+ * uninterruptible sleep in a driver. metricsd does not ignore SIGCHLD, so the
+ * kernel does not reap them when they do exit; they stay zombies until
+ * something waits for them. reap_abandoned() does, for these pids only, at the
+ * start of every scrape. A waitpid(-1) would also do today, since no pid
+ * outlives the call that forked it, but it would take the status of any child
+ * a later caller kept across scrapes; waiting for the pids named here cannot.
+ * A pid takes a free slot; only with all 16 in use is one dropped, the next
+ * in turn (a leaked zombie, and only with 16 children stuck at once).
+ */
+#define ABANDONED_MAX 16
+static long abandoned_pids[ABANDONED_MAX];
+static unsigned long abandoned_next;
+
+/* Remember a child that is still alive after the SIGKILL. A free slot first:
+ * a slot index that only counts up would overwrite a child that is still
+ * stuck once 16 others had been abandoned and reaped since, with the table
+ * nearly empty. */
+__attribute__((unused)) static void abandon_pid(long pid)
+{
+	unsigned long i;
+
+	for (i = 0; i < ABANDONED_MAX; i++) {
+		if (!abandoned_pids[i]) {
+			abandoned_pids[i] = pid;
+			return;
+		}
+	}
+	abandoned_pids[abandoned_next++ % ABANDONED_MAX] = pid;
+}
+
+__attribute__((unused)) static void reap_abandoned(void)
+{
+	unsigned long i;
+
+	for (i = 0; i < ABANDONED_MAX; i++) {
+		long status = 0, r;
+
+		if (!abandoned_pids[i])
+			continue;
+		r = syscall3(__NR_waitpid, abandoned_pids[i], (long)&status,
+			     WNOHANG);
+		/* 0: still alive. A pid, or ECHILD (reaped by someone else):
+		 * nothing left to wait for. */
+		if (r == abandoned_pids[i] || r == -ECHILD)
+			abandoned_pids[i] = 0;
+	}
+}
+
 static void kill_and_reap(long pid)
 {
 	long status = 0;
+	int i;
 
 	syscall3(__NR_kill, pid, SIGKILL, 0);
-	syscall3(__NR_waitpid, pid, (long)&status, 0);
+	/* Bounded too: a child in uninterruptible sleep (a wedged driver)
+	 * does not die at once, and a blocking waitpid() would park the
+	 * exporter behind it all the same. About a second, then it is
+	 * remembered in abandoned_pids and waited for by reap_abandoned() at
+	 * the next scrape. */
+	for (i = 0; i < 50; i++) {
+		long r = syscall3(__NR_waitpid, pid, (long)&status, WNOHANG);
+
+		if (r == pid || r == -ECHILD)
+			return;
+		syscall3(__NR_poll, 0, 0, 20);
+	}
+	abandon_pid(pid);
 }
 
-/* Drain a pipe into buf, bounded by timeout_ms of overall inactivity: each
- * read is gated by poll() so a child that goes silent (not merely slow) is
- * caught and killed instead of hung on forever. Returns bytes read; the
+/* Without a clock, the waits a deadline hands out: a deadline counted in
+ * charged waits needs them short, or one read would take the whole of it. */
+#define FEED_SLICE_MS 100
+/* What one wake reads of output that is already there, before the deadline
+ * is looked at again. */
+#define FEED_ROUND_MAX 65536
+
+/* Drain a pipe into buf and reap the child, both inside ONE deadline of
+ * timeout_ms from the call: every read is gated by poll(), and so is the
+ * exit once the child has closed its output. A child that goes silent, one
+ * that keeps writing past the deadline, and one that closes its output and
+ * then hangs are all SIGKILLed and reaped, and *timed_out says so: the
  * caller cannot tell a timeout from a short answer from the byte count
- * alone, which is why *timed_out is separate -- silence and "the daemon
- * said no" must not look alike to a metric reader. */
+ * alone, and silence and "the daemon said no" must not look alike to a
+ * metric reader. Takes the descriptor: it is closed here, before the wait
+ * for the exit, so a child still blocked in write() on a full buffer finds
+ * the pipe closed (a failed write, or SIGPIPE where it is not ignored; metricsd
+ * ignores it and the ignore is inherited through exec) instead of waiting out
+ * the deadline.
+ *
+ * Without a clock the deadline is a budget of waits of FEED_SLICE_MS, each
+ * charged in full (deadline_wait): still finite, if stricter for a child
+ * that writes in many pauses. */
 static long drain_bounded(int fd, long pid, char *buf, unsigned long cap,
 			  int timeout_ms, int *timed_out)
 {
-	unsigned long got = 0;
+	unsigned long got = 0, t0 = 0;
+	long budget = timeout_ms, wait, status = 0;
+	int clock = mono_ms(&t0);
 
 	*timed_out = 0;
 	while (got + 1 < cap) {
@@ -417,20 +502,48 @@ static long drain_bounded(int fd, long pid, char *buf, unsigned long cap,
 		pfd.fd = fd;
 		pfd.events = POLLIN;
 		pfd.revents = 0;
-		pr = syscall3(__NR_poll, (long)&pfd, 1, timeout_ms);
-		if (pr <= 0) {
-			/* 0: timed out with nothing ready. <0: poll itself
-			 * failed -- treat the same way rather than spin. */
+		wait = deadline_wait(clock, t0, timeout_ms, &budget,
+				     clock ? timeout_ms : FEED_SLICE_MS);
+		pr = wait ? syscall3(__NR_poll, (long)&pfd, 1, wait) : 0;
+		/* With a clock, a wait that ended quiet was the rest of the
+		 * deadline. poll failing is treated the same way rather than
+		 * spun on. */
+		if (!wait || pr < 0 || (!pr && clock)) {
 			*timed_out = 1;
-			kill_and_reap(pid);
 			break;
 		}
+		if (!pr)
+			continue;	/* one slice of the budget, not all of it */
 		n = syscall3(__NR_read, fd, (long)(buf + got), cap - got - 1);
 		if (n <= 0)
-			break;		/* EOF: the child is done, not stuck */
+			break;		/* EOF: the child is done writing */
 		got += (unsigned long)n;
 	}
 	buf[got] = 0;
+	syscall3(__NR_close, fd, 0, 0);
+	if (*timed_out) {
+		kill_and_reap(pid);
+		return (long)got;
+	}
+
+	/* Its exit follows at once, unless the child closed its output (or
+	 * the buffer filled) and went on: looked for every 20 ms in what is
+	 * left of the deadline, then killed like a silent child. ECHILD is a
+	 * child that is not ours to wait for any more (the kernel reaped it, as
+	 * it does when SIGCHLD was inherited as ignored): it has exited, and
+	 * its pid is no longer ours to signal. */
+	for (;;) {
+		long r = syscall3(__NR_waitpid, pid, (long)&status, WNOHANG);
+
+		if (r == pid || r == -ECHILD)
+			return (long)got;
+		wait = deadline_wait(clock, t0, timeout_ms, &budget, 20);
+		if (!wait)
+			break;
+		syscall3(__NR_poll, 0, 0, wait);
+	}
+	*timed_out = 1;
+	kill_and_reap(pid);
 	return (long)got;
 }
 
@@ -450,7 +563,6 @@ static long run_to_buf(const char *path, char *const argv[],
 {
 	int fds[2];
 	long pid;
-	long status = 0;
 	long got;
 	int timed_out;
 
@@ -486,22 +598,8 @@ static long run_to_buf(const char *path, char *const argv[],
 	 * today — which is exactly how it would survive to bite
 	 * someone later. */
 	got = drain_bounded(fds[0], pid, buf, cap, timeout_ms, &timed_out);
-
-	syscall3(__NR_close, fds[0], 0, 0);
-	if (!timed_out)
-		syscall3(__NR_waitpid, pid, (long)&status, 0);
 	return timed_out ? -2 : got;	/* -2: distinguishable from "ran, said nothing" */
 }
-
-/* Without a clock, the waits run_to_feed hands out: a deadline counted in
- * charged waits needs them short, or one read would take the whole of it. */
-#define FEED_SLICE_MS 100
-/* What one wake reads of output that is already there, before the deadline
- * is looked at again. */
-#define FEED_ROUND_MAX 65536
-
-#define WNOHANG 1
-#define ECHILD  10
 
 /*
  * Run a command and hand its output to feed() as it comes, for an answer
@@ -510,9 +608,9 @@ static long run_to_buf(const char *path, char *const argv[],
  * use can be the last.
  *
  * One deadline, timeout_ms from the start, bounds the whole run: every read,
- * and the exit once the child has closed its output, which run_to_buf
- * waits for without a bound. Past it the child is killed and the answer is
- * -2, as from run_to_buf. Otherwise the bytes read, 0 for a child that
+ * and the exit once the child has closed its output, as run_to_buf bounds
+ * them. Past it the child is killed and the answer is -2, as from
+ * run_to_buf. Otherwise the bytes read, 0 for a child that
  * printed nothing (an exec that failed among them), or -1 when nothing
  * could be started. Without a clock the deadline is a budget of waits of
  * FEED_SLICE_MS, each charged in full, and each wake reads what is already
@@ -592,9 +690,10 @@ static long run_to_feed(const char *path, char *const argv[], int timeout_ms,
 
 	/* Its exit follows at once, unless the child closed its output and
 	 * went on waiting: looked for every 20 ms in what is left of the
-	 * deadline, then killed like a silent child. ECHILD is a child the
-	 * kernel reaped already, for a parent that ignores SIGCHLD: it has
-	 * exited, and its pid is no longer ours to signal. */
+	 * deadline, then killed like a silent child. ECHILD is a child that is
+	 * not ours to wait for any more (the kernel reaped it, as it does when
+	 * SIGCHLD was inherited as ignored): it has exited, and its pid is no
+	 * longer ours to signal. */
 	for (;;) {
 		long r = syscall3(__NR_waitpid, pid, (long)&status, WNOHANG);
 
@@ -624,13 +723,13 @@ static long run_to_feed(const char *path, char *const argv[], int timeout_ms,
  * 5.5x, and it makes an extra metric cost its own work (1-3 ms) instead of
  * another process startup.
  */
+__attribute__((unused))
 static long run_script_to_buf(const char *path, char *const argv[],
 			      const char *script, char *buf, unsigned long cap,
 			      int timeout_ms)
 {
 	int in[2], out[2];
 	long pid;
-	long status = 0;
 	long got;
 	int timed_out;
 	unsigned long wrote = 0, slen = 0;
@@ -695,10 +794,6 @@ static long run_script_to_buf(const char *path, char *const argv[],
 	 * dump alone is 5.9 KB. Bounded the same way: a diag that hangs (killed
 	 * driver, wedged ioctl) must not take the whole exporter down with it. */
 	got = drain_bounded(out[0], pid, buf, cap, timeout_ms, &timed_out);
-
-	syscall3(__NR_close, out[0], 0, 0);
-	if (!timed_out)
-		syscall3(__NR_waitpid, pid, (long)&status, 0);
 	return timed_out ? -2 : got;
 }
 

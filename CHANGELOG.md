@@ -2,6 +2,35 @@
 
 ## Unreleased
 
+- Fix: a child that `kill_and_reap()` gave up on after about a second (still
+  alive after the SIGKILL, stuck in a driver) was left a zombie when it did
+  exit, because metricsd does not ignore SIGCHLD and nothing waited for it;
+  each such scrape could leave another. Those pids are now kept (16 at most,
+  in a free slot, so a pid still stuck is not overwritten by later ones that
+  were reaped) and waited for with a non-blocking `waitpid` at the start of
+  every scrape,
+  for those pids only, so no other child can lose its status to the sweep.
+  The comments that said the kernel reaps them, and that `run_to_buf` waits
+  for the exit without a bound, are corrected, as are three more: the one on
+  `drain_bounded()` that said a child blocked on a full pipe gets its SIGPIPE
+  (metricsd ignores SIGPIPE and the child inherits that), the one in
+  `run_to_feed()` with a broken sentence about ECHILD, and the bounds comment
+  in `src/metrics_body.h` that said both bounds go through `drain_bounded()`
+  (the `omcicli dump srvflow` one goes through `run_to_feed()`). `test/test_omcicli.py` also
+  refuses to run where `/bin/diag` exists, as it already did for
+  `/bin/omcicli`, so it cannot delete a real one. New `make reap-test` checks
+  the sweep: an exited pid is reaped, a running one and an unlisted one are
+  left alone.
+- Fix: every child metricsd runs (diag, omcicli, md5sum) is now bounded for
+  its whole life, not only while it is silent. The wait for the exit after the
+  child closed its output had no bound, so a child that closed stdout and then
+  hung held the single-threaded server, and the scrape, forever; a child that
+  kept writing was never cut off either. Reads and the wait for the exit now
+  share one deadline (2 s for omcicli and md5sum, 3 s for diag), past which
+  the child is killed and the answer is reported as no answer, as before. The
+  reap after the kill is bounded too. `make omcicli-test` has a case for each
+  of the two helpers, with a child that closes its output and sleeps.
+
 - Comment in `src/metricsd.c` on `argv[0]` still explained the `path` label of
   `gpon_exporter_build_info` by an `/etc/config` override, which the other
   texts of this pass already dropped (odi-oss has none).

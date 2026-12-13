@@ -33,12 +33,10 @@
 
 /*
  * Bounds for every child this exporter forks, in milliseconds. They go
- * through syscall.h, and do not all mean the same: run_to_feed() takes one as
- * a deadline over the whole run of the child (omcicli dump srvflow);
- * run_to_buf() and run_script_to_buf() take one as the silence allowed between
- * two reads of its output (drain_bounded()), and wait for its exit without a
- * bound once the output has closed. Past a bound the child is SIGKILLed and
- * reaped rather than left to hang the single-threaded HTTP server (found on
+ * through syscall.h: drain_bounded() (run_to_buf(), run_script_to_buf()) and
+ * run_to_feed() (omcicli dump srvflow) each keep one deadline over the reads
+ * and the wait for the exit. Past a bound the child is SIGKILLed and reaped
+ * rather than left to hang the single-threaded HTTP server (found on
  * hardware, rc3, ISP1, 2026-09-28: a stuck omcid left metricsd parked in
  * read() with 9100 not accepting new connections).
  *
@@ -1551,6 +1549,9 @@ static void metric_soc_temp(int fd)
 
 static void emit_metrics(int fd)
 {
+	/* Before anything forks: children an earlier scrape gave up on. */
+	reap_abandoned();
+
 	put_fd(fd, "# HELP gpon_exporter_up Always 1. Confirms the exporter ran.\n"
 		   "# TYPE gpon_exporter_up gauge\n"
 		   "gpon_exporter_up 1\n");

@@ -2,8 +2,8 @@
 
 Everything compiles in a container; the host needs Docker and `make`.
 
-    make            # build, verify and audit -- the usual case
-    make release    # everything CI does, including SHA256SUMS
+    make            # build, verify, audit and unit-test -- the usual case
+    make release    # build, verify, audit and SHA256SUMS (CI also runs make test and make rules)
 
 ## The toolchain image
 
@@ -48,12 +48,19 @@ an ordinary commit would have caught.
 
 ## Targets
 
-    make            # build, verify and audit — the usual case
+    make            # httpd, verify, isa and test -- the usual case
+    make image      # pull the pinned toolchain image
     make httpd      # the exporter -> build/metricsd
     make verify     # assert the ELF shape the stick can actually load
     make isa        # the ISA gate: isa-audit and isa-allowlist, from the toolchain image
+    make test       # host-native unit tests (plain cc, no Docker) and the mib_* table check
+    make rules      # promtool check and unit tests of prometheus/alerts.yml (Docker)
     make run        # execute locally under qemu-user
-    make release    # everything CI does, including SHA256SUMS
+    make silent-client-test   # the accept loop under qemu-user: silent client, long requests
+    make omcicli-test         # a scrape against stand-ins for /bin/omcicli, under qemu-user
+    make deploy BIN=... IP=... # push a file to the stick over netcat
+    make release    # httpd, verify, isa and sums: the build and gates CI runs on a tag
+    make sums       # SHA256SUMS over build/metricsd
     make shell      # a shell in the toolchain container
     make clean
 

@@ -6,8 +6,8 @@
  * download), so the exporter has to carry its own listener. That turns out to
  * be about forty lines on top of the syscall layer.
  *
- * Still freestanding: no libc, so nothing has to respect the -march=mips2
- * ceiling on our behalf. Single-threaded and serial — Prometheus makes one
+ * Still freestanding: no libc, so nothing has to respect the ISA ceiling
+ * (-march=mips1, see the Makefile) on our behalf. Single-threaded and serial — Prometheus makes one
  * request per scrape, and a fork per connection would need a wait/reap loop for
  * no benefit here.
  *

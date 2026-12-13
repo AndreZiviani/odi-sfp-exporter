@@ -11,7 +11,7 @@ TOOLCHAIN_IMAGE ?= $(TOOLCHAIN_IMAGE_PINNED)
 IMAGE   := $(TOOLCHAIN_IMAGE)
 BUILD   := build
 
-# Stick connection, for `make deploy` / `make pull`. IP is deliberately unset so
+# Stick connection, for `make deploy`. IP is deliberately unset so
 # a bare `make deploy` only prints the recipe instead of talking to the network.
 # The stick cannot open connections to us, so it listens and this host
 # connects.

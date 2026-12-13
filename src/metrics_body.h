@@ -1,10 +1,8 @@
 /*
- * The metrics themselves, shared by both transports: metricsd.c (standalone
- * HTTP server — what this stick needs) and metrics.c (CGI, for devices whose
- * web server can exec one).
+ * The metrics themselves, included by metricsd.c (the standalone HTTP server,
+ * which is what this stick needs: its web server cannot exec a CGI).
  *
- * Everything writes to an explicit fd so the same code serves stdout and a
- * socket.
+ * Everything writes to an explicit fd, the accepted socket.
  *
  * The optical values are not in /proc — `ls /proc` turns up only rtk_smux — so
  * they come from /bin/diag, run once per scrape and scraped back out of its
@@ -848,9 +846,12 @@ struct diag_sec {
 };
 
 /*
- * Every metric name in this file lives here and nowhere else; rename in one
- * place if you need to match an existing dashboard. The order is the order the
- * commands are sent, and therefore the order the series come out.
+ * Every diag command, and the name and help of each single-valued diag metric,
+ * live here and nowhere else; rename in one place if you need to match an
+ * existing dashboard. The order is the order the commands are sent, and
+ * therefore the order the series come out. The metrics that do not come from
+ * diag are named where they are emitted (this file, and the headers it
+ * includes).
  */
 static const struct diag_sec diag_secs[] = {
 	{ "pon get transceiver bias-current", "gpon_bias_current_ma",
@@ -983,10 +984,10 @@ static void emit_diag_health(int fd, int up, unsigned long parsed,
 static void emit_omci_up(int fd, int up)
 {
 	emit_header(fd, "gpon_omci_up",
-		    "1 when omcicli got an answer from omcid within "
-		    "OMCICLI_TIMEOUT_MS; 0 means omcid did not answer: no "
+		    "1 when omcicli got an answer from omcid within 2 s; "
+		    "0 means omcid did not answer: no "
 		    "answer in time (the child was killed), or omcicli printed "
-		    "only its own error -- gpon_omci_services below is then "
+		    "only its own error -- gpon_omci_services is then "
 		    "absent.", "gauge");
 	put_fd(fd, "gpon_omci_up ");
 	put_fd(fd, up ? "1\n" : "0\n");

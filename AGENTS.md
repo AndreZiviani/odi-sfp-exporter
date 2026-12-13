@@ -23,8 +23,10 @@ other repo, not here.
 ## Layout
 
     src/metricsd.c        the exporter: socket, accept loop, HTTP response
-    src/metrics_body.h    the metrics themselves; every metric name lives here,
-                          except the gpon_provision_* and GPON link families
+    src/metrics_body.h    the scrape: the diag table, the omcicli calls, the /proc/net/dev, load and
+                          uptime metrics and their names, and the order; the headers below render the rest
+    src/resetinfo.h       gpon_boot_count and gpon_last_reset_reason from /proc/odi_ramlog_prev; pure, host-tested
+    src/meminfo.h         gpon_memory_bytes from /proc/meminfo; pure, host-tested
     src/slot_state.h      the boot-slot metrics from odi-oss /var/run/odi-slot; pure, host-tested
     src/soc_temp.h        the SoC die temperature from the hwmon device rtl9602c_soc; pure, host-tested
     src/host_link.h       the host-port auto-negotiation and safe-mode metrics from odi-oss state files; pure
@@ -43,6 +45,8 @@ other repo, not here.
     src/start.S           _start and a 6-argument syscall stub for setsockopt
     test/test_transceiver.c host-native test for src/transceiver.h (`make test`)
     test/test_wrap.c      host-native unit test for src/wrap.h (`make test`)
+    test/test_resetinfo.c host-native unit test for src/resetinfo.h (`make test`)
+    test/test_meminfo.c   host-native unit test for src/meminfo.h (`make test`)
     test/test_confighash.c  host-native unit test for src/confighash.h (`make test`)
     test/test_slot_state.c host-native unit test for src/slot_state.h (`make test`)
     test/test_soc_temp.c  host-native unit test for src/soc_temp.h (`make test`)
@@ -58,6 +62,7 @@ other repo, not here.
     test/test_provision.c host-native test for src/provision.h against test/fixtures, with goldens
     test/test_gpon_link.c host-native test for src/gpon_link.h against test/fixtures, with a golden; also the scrape with no /proc files
     test/test_gpon_flow.c host-native test for src/gpon_flow.h against test/fixtures, with a golden
+    scripts/check-hardening.sh  checks the hardening flags took effect, before the strip
     scripts/verify.sh     asserts ELF32 / big endian / MIPS / static / no INTERP
     scripts/toolchain-image.sh  prints (and pulls) the pinned toolchain image
     scripts/deploy.sh     push a file to the stick over netcat
@@ -70,7 +75,7 @@ other repo, not here.
     prometheus/alerts.yml       Prometheus alerting rules on these metrics
     prometheus/alerts_test.yml  promtool unit tests for them (`make rules`)
     grafana/gpon-stats.json     Grafana dashboard (v2 resource) for these metrics
-    Makefile               every target below; re-enters itself with IN_CONTAINER=1
+    Makefile               every target (commands below); re-enters itself with IN_CONTAINER=1
     .github/workflows/release.yml   build + gate on every push, publish on v* tags
 
 ## Build and test commands
@@ -90,7 +95,7 @@ other repo, not here.
 
 `make test` is host-native (plain `cc`, no Docker, no qemu-user) — it covers
 `src/wrap.h`, `src/resetinfo.h`, `src/confighash.h`, `src/slot_state.h`, `src/soc_temp.h`, `src/host_link.h`,
-`src/respawn_state.h`, `src/cpu_stat.h`, `src/provision.h`, `src/gpon_link.h`, `src/gpon_flow.h`, `src/transceiver.h`, `src/image_info.h`, `src/olt_info.h`, `src/srvflow.h` and the `mib_*` tables in
+`src/respawn_state.h`, `src/cpu_stat.h`, `src/meminfo.h`, `src/provision.h`, `src/gpon_link.h`, `src/gpon_flow.h`, `src/transceiver.h`, `src/image_info.h`, `src/olt_info.h`, `src/srvflow.h` and the `mib_*` tables in
 `src/metrics_body.h`, which have
 no MIPS-specific code. Everything else is still gated by `make all` (or
 `make release`), run on every push and PR via `.github/workflows/release.yml`,

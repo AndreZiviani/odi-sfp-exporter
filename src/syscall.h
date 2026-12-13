@@ -112,21 +112,6 @@ static long syscall3(long n, long a, long b, long c)
 }
 
 /*
- * Ignore a signal.
- *
- * rt_sigaction rather than signal(2): __NR_signal (4048) is accepted by this
- * kernel and does nothing — verified by sending SIGPIPE to a process that had
- * supposedly ignored it and watching it die anyway.
- *
- * MIPS lays struct sigaction out differently from every other architecture:
- * sa_flags comes FIRST, then sa_handler, then the mask. Getting that backwards
- * installs the handler as the flags word and silently does nothing.
- *
- *     struct sigaction { unsigned int sa_flags; void *sa_handler; sigset_t sa_mask; };
- *
- * sigsetsize is _NSIG/8 = 16 on this target.
- */
-/*
  * Close every descriptor above stderr in a freshly forked child.
  *
  * A child otherwise inherits whatever the parent had open. In the sibling confd
@@ -147,6 +132,21 @@ __attribute__((unused)) static void close_inherited(void)
 		syscall3(__NR_close, fd, 0, 0);
 }
 
+/*
+ * Ignore a signal.
+ *
+ * rt_sigaction rather than signal(2): __NR_signal (4048) is accepted by this
+ * kernel and does nothing — verified by sending SIGPIPE to a process that had
+ * supposedly ignored it and watching it die anyway.
+ *
+ * MIPS lays struct sigaction out differently from every other architecture:
+ * sa_flags comes FIRST, then sa_handler, then the mask. Getting that backwards
+ * installs the handler as the flags word and silently does nothing.
+ *
+ *     struct sigaction { unsigned int sa_flags; void *sa_handler; sigset_t sa_mask; };
+ *
+ * sigsetsize is _NSIG/8 = 16 on this target.
+ */
 __attribute__((unused)) static long sig_ignore(long signum)
 {
 	long act[6];
@@ -431,15 +431,6 @@ static long drain_bounded(int fd, long pid, char *buf, unsigned long cap,
 	return (long)got;
 }
 
-/*
- * Run a program with stdout redirected to a file, and wait for it. Used to
- * drive /bin/diag, whose values are not exposed through /proc.
- *
- * A file rather than a pipe on purpose: MIPS `pipe` returns its two descriptors
- * in $v0 and $v1, which the three-argument inline syscall cannot express. pipe2
- * would avoid that, but a temp file in /var costs nothing here and keeps the
- * child setup to open/dup2/execve.
- */
 __attribute__((unused))
 /*
  * Run a command and capture its output, bounded by timeout_ms.

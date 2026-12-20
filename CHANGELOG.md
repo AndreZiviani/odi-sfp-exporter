@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+- ci: the release job uses softprops/action-gh-release 3.0.6 (was 3.0.5,
+  #51).
+
 ## v1.13.0 (2026-12-12)
 
 - ci: the release job uses softprops/action-gh-release 3.0.5 (was 3.0.4,

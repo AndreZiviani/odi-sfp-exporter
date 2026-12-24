@@ -227,7 +227,7 @@ KB, bounded by its buffer:
 | `gpon_exporter_up`, `gpon_exporter_build_info` | the binary: `BUILD_ID`, `argv[0]` | no |
 | `gpon_image_info` | `/etc/odi-build` | no |
 | boot and committed slot | `/var/run/odi-slot` | no |
-| host port and safe mode | `/var/run/host-autoneg`, `/var/run/safe-mode`, `/etc/config/safe-mode`, `/sys/module/odi_switch/parameters/host_link` | no |
+| host port and safe mode | `/var/run/host-autoneg`, `/var/run/safe-mode`, `/etc/config/safe-mode`, `host_link` and `host_autoneg` in `/sys/module/odi_switch/parameters/` | no |
 | `gpon_service_*` | one `getdents64` of `/var/run/respawn` and one read per file | no |
 | uptime, boot count and last reset, load, CPU | `/proc/uptime`, `/proc/odi_ramlog_prev` (the first 255 bytes, until one read succeeds), `/proc/loadavg`, `/proc/stat` | no |
 | `gpon_soc_temperature_*` | `/sys/class/hwmon/hwmon0` to `hwmon7`, `name` then `temp1_*` | no |

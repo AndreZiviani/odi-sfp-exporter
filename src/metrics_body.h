@@ -1410,12 +1410,12 @@ static void metric_slot_state(int fd)
 /*
  * The host-port auto-negotiation and the safe mode, from the files odi-oss
  * keeps (src/host_link.h has the format and the rendering). tmpfs files of
- * a few hundred bytes, a config-partition record and a sysfs parameter: no
+ * a few hundred bytes, a config-partition record and two sysfs parameters: no
  * read can block, and the buffers bound them. No state file, nothing.
  */
 static void metric_host_link(int fd)
 {
-	char st[1024], tmp[256], link[8], out[2048];
+	char st[1024], tmp[256], link[8], an[8], out[2048];
 	unsigned long n;
 	int now, rec;
 
@@ -1425,7 +1425,10 @@ static void metric_host_link(int fd)
 	rec = read_file(SAFE_MODE_RECORD_PATH, tmp, sizeof(tmp)) >= 0;
 	if (read_file(HOST_LINK_PATH, link, sizeof(link)) <= 0)
 		link[0] = 0;
-	n = host_link_render(st, now, rec, link[0] ? link : 0, out, sizeof(out));
+	if (read_file(HOST_AUTONEG_PATH, an, sizeof(an)) <= 0)
+		an[0] = 0;
+	n = host_link_render(st, now, rec, link[0] ? link : 0, an[0] ? an : 0,
+			     out, sizeof(out));
 	if (n)
 		write_all(fd, out, n);
 }

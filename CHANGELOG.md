@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+- ci: the release notes are the CHANGELOG section of the tag again. The headings
+  carry the date, which the release job did not expect, so it published its
+  generic text instead.
+
 ## v1.13.1 (2026-12-25)
 
 - Fix: `gpon_host_autoneg{state="running"}` was 1 with

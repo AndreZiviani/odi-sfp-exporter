@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+## v1.13.1 (2026-12-25)
+
 - Fix: `gpon_host_autoneg{state="running"}` was 1 with
   `HOST_SERDES=2500basex`, where the auto-negotiation is off. It came from the
   state file of `host-autoneg.sh`, which describes Fiber 1G only; it is now

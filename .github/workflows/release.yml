@@ -127,7 +127,7 @@ jobs:
         run: |
           tag="${{ github.ref_name }}"
           awk -v heading="## $tag" '
-            $0 == heading {found=1; next}
+            $0 == heading || index($0, heading " (") == 1 {found=1; next}
             found && /^## / {exit}
             found {print}
           ' CHANGELOG.md > /tmp/release-notes.md

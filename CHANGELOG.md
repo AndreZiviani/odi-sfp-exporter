@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+- Fix: `gpon_host_autoneg{state="running"}` was 1 with
+  `HOST_SERDES=2500basex`, where the auto-negotiation is off. It came from the
+  state file of `host-autoneg.sh`, which describes Fiber 1G only; it is now
+  the bit the kernel holds (`odi_switch.host_autoneg`), and the file decides
+  only when that cannot be read.
 - ci: the release job uses softprops/action-gh-release 3.0.6 (was 3.0.5,
   #51).
 

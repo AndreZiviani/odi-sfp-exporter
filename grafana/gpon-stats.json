@@ -7308,7 +7308,7 @@
         "spec": {
           "id": 711,
           "title": "Host port auto-negotiation: running vs stored setting",
-          "description": "state=running: what the host port does this boot (blue = on = negotiates 1000BASE-X with the host, off = forced 1000BASE-X full duplex, purple = off). state=setting: the stored HOST_AUTONEG (on, or unset / off). A running line that differs from the setting line is the boot fallback. n/a (blank): the image does not export it.",
+          "description": "state=running: the auto-negotiation bit of the host port (blue = on = negotiates 1000BASE-X with the host, purple = off = forced 1000BASE-X full duplex or HOST_SERDES=2500basex). With HOST_SERDES=hisgmii it is on, but nothing is negotiated in that mode. state=setting: the stored HOST_AUTONEG (on, or unset / off). A running line that differs from the setting line is the boot fallback, a trial, HOST_SERDES in another mode than Fiber 1G, or the bit set by hand. n/a (blank): the image does not export it.",
           "links": [],
           "data": {
             "kind": "QueryGroup",

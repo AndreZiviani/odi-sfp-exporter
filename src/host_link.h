@@ -5,11 +5,12 @@
  *
  *     /var/run/host-autoneg   this boot, KEY=value per line, replaced by a
  *                             rename: setting=on|off (HOST_AUTONEG),
- *                             running=on|off (what the port runs now),
+ *                             running=on|off (what host-autoneg.sh runs),
  *                             phase=steady|watch|trial, fallback=0|1
  *     /var/run/safe-mode      present on a safe-mode boot only
  *     /etc/config/safe-mode   the safe-mode record, until acknowledged
  *     /sys/module/odi_switch/parameters/host_link   1 or 0, the live link
+ *     /sys/module/odi_switch/parameters/host_autoneg   Y or N, the live bit
  *
  * rendered as
  *
@@ -25,8 +26,13 @@
  * The state file is what says the image has these features: without it
  * (an older image, the stock firmware) nothing at all is emitted, the safe
  * mode included, rather than a 0 that would read as "checked, not in safe
- * mode". A value that is not one the file defines omits its series, and
- * gpon_host_link_up needs the kernel parameter.
+ * mode". state="running" is the live bit, not the running= of the file: with
+ * HOST_SERDES at 2500basex or hisgmii, or in a trial of one, host-serdes.sh
+ * sets the bit and the file keeps saying what Fiber 1G would run. The file
+ * decides only when the parameter cannot be read. In hisgmii the bit is on
+ * while the PCS is powered down, so nothing is negotiated there. Any other value
+ * that is not one the file defines omits its series, and gpon_host_link_up needs
+ * the kernel parameter.
  *
  * Pure: no syscalls, so it is tested on the host (test/test_host_link.c).
  */
@@ -37,6 +43,7 @@
 #define SAFE_MODE_FLAG_PATH     "/var/run/safe-mode"
 #define SAFE_MODE_RECORD_PATH   "/etc/config/safe-mode"
 #define HOST_LINK_PATH          "/sys/module/odi_switch/parameters/host_link"
+#define HOST_AUTONEG_PATH       "/sys/module/odi_switch/parameters/host_autoneg"
 
 /* The value of `key=` at the start of a line of buf, compared with want:
  * 1 when equal, 0 when another value, -1 when the key is absent. */
@@ -105,11 +112,12 @@ static void host_link_gauge(struct host_link_out *o, const char *name, const cha
 /*
  * Render the metrics into out (NUL-terminated, truncated at cap). state is
  * the state file (NULL or empty: the image has none, nothing rendered);
- * safe_now and safe_record say whether those files exist; link is the
- * kernel parameter's contents, or NULL. Returns the length.
+ * safe_now and safe_record say whether those files exist; link and autoneg
+ * are the contents of the kernel parameters, or NULL. Returns the length.
  */
 static unsigned long host_link_render(const char *state, int safe_now, int safe_record,
-				      const char *link, char *out, unsigned long cap)
+				      const char *link, const char *autoneg,
+				      char *out, unsigned long cap)
 {
 	struct host_link_out o = { out, 0, cap };
 	int running, setting, up = -1;
@@ -119,12 +127,17 @@ static unsigned long host_link_render(const char *state, int safe_now, int safe_
 	out[0] = 0;
 	if (!state || !state[0])
 		return 0;
-	running = host_link_pick(state, "running", "on", "off");
+	if (autoneg && (autoneg[0] == 'Y' || autoneg[0] == 'N') &&
+	    (autoneg[1] == '\n' || autoneg[1] == 0))
+		running = autoneg[0] == 'Y';
+	else
+		running = host_link_pick(state, "running", "on", "off");
 	setting = host_link_pick(state, "setting", "on", "off");
 	if (running >= 0 || setting >= 0) {
-		host_link_put(&o, "# HELP gpon_host_autoneg 1 when the host port (the SFP edge) "
-				  "negotiates 1000BASE-X with the host, 0 when it runs forced "
-				  "1000BASE-X full duplex. state=running is what runs now, "
+		host_link_put(&o, "# HELP gpon_host_autoneg 1 when the auto-negotiation of the host "
+				  "port (the SFP edge) is on, 0 when it is off (forced 1000BASE-X, "
+				  "or HOST_SERDES=2500basex); on in hisgmii too, "
+				  "which negotiates nothing. state=running is what runs now, "
 				  "state=setting the stored HOST_AUTONEG.\n"
 				  "# TYPE gpon_host_autoneg gauge\n");
 		if (running >= 0) {

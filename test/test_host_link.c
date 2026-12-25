@@ -16,9 +16,15 @@ static void ck(int cond, const char *what)
 
 static char out[4096];
 
+static const char *render_an(const char *st, const char *link, const char *autoneg)
+{
+	host_link_render(st, 0, 0, link, autoneg, out, sizeof out);
+	return out;
+}
+
 static const char *render(const char *st, int now, int rec, const char *link)
 {
-	host_link_render(st, now, rec, link, out, sizeof out);
+	host_link_render(st, now, rec, link, 0, out, sizeof out);
 	return out;
 }
 
@@ -75,7 +81,20 @@ int main(void)
 	ck(has("gpon_host_autoneg{state=\"running\"} 1\n") && !has("state=\"setting\""),
 	   "keys match whole, at the start of a line, and a last line with no newline reads");
 
-	host_link_render(dflt, 0, 0, "1\n", out, 64);
+	render_an(dflt, "1\n", "N\n");
+	ck(has("gpon_host_autoneg{state=\"running\"} 0\n") && has("gpon_host_autoneg{state=\"setting\"} 1\n"),
+	   "HOST_SERDES=2500basex: the live bit is off, whatever the file says");
+	render_an("setting=off\nrunning=off\nphase=steady\nfallback=0\n", "1\n", "Y\n");
+	ck(has("gpon_host_autoneg{state=\"running\"} 1\n") && has("gpon_host_autoneg{state=\"setting\"} 0\n"),
+	   "HOST_SERDES=hisgmii after a forced Fiber 1G: the live bit is on");
+	render_an(dflt, "1\n", "maybe\n");
+	ck(has("gpon_host_autoneg{state=\"running\"} 1\n"), "a parameter that is neither: the file decides");
+	render_an("setting=on\nrunning=off\nphase=trial\n", "1\n", "maybe\n");
+	ck(has("gpon_host_autoneg{state=\"running\"} 0\n"), "and so for off");
+	render_an("", "1\n", "N\n");
+	ck(out[0] == 0, "no state file: nothing, with the parameter there too");
+
+	host_link_render(dflt, 0, 0, "1\n", "Y\n", out, 64);
 	ck(strlen(out) < 64, "the output is truncated at the buffer, NUL-terminated");
 
 	printf("test_host_link: %s\n", fails ? "FAILED" : "all ok");

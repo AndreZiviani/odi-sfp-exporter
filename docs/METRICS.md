@@ -436,12 +436,13 @@ The host-port auto-negotiation (`HOST_AUTONEG`) and the safe mode, from the
 files odi-oss keeps for them (odi-oss `docs/TOOLS.md`, "host-autoneg.sh" and
 "safe-mode.sh"; odi-oss `docs/SETTINGS.md` says what each state means): the state
 of this boot `/var/run/host-autoneg`, the safe-mode flag `/var/run/safe-mode`
-and its record `/etc/config/safe-mode`, and the live link from
-`/sys/module/odi_switch/parameters/host_link`. Small files, no fork:
+and its record `/etc/config/safe-mode`, and the live link and auto-negotiation
+bit from `host_link` and `host_autoneg` in
+`/sys/module/odi_switch/parameters/`. Small files, no fork:
 
 | metric | meaning |
 |---|---|
-| `gpon_host_autoneg{state="running"}` | 1 when the host port negotiates 1000BASE-X with the host, 0 when it runs forced 1000BASE-X full duplex |
+| `gpon_host_autoneg{state="running"}` | 1 when the auto-negotiation of the host port is on, 0 when it is off: forced 1000BASE-X full duplex, or `HOST_SERDES=2500basex`. With `HOST_SERDES=hisgmii` the bit is on, but that mode has the 1000BASE-X block powered down, so nothing is negotiated |
 | `gpon_host_autoneg{state="setting"}` | the stored `HOST_AUTONEG`: 1 on (or unset), 0 off |
 | `gpon_host_link_up` | 1 while the host port has a link |
 | `gpon_host_autoneg_fallback` | 1 when `HOST_AUTONEG` is off but this boot found no link forced and runs auto-negotiation (the boot fallback) |
@@ -453,8 +454,10 @@ and its record `/etc/config/safe-mode`, and the live link from
 The state file is what says the image has these features: without it (an
 older image, the stock firmware) none of them is emitted, `gpon_safe_mode`
 included, so a missing series never reads as "checked, not in safe mode". A
-value the file does not define omits its series; `gpon_host_link_up` needs
-the kernel parameter. A safe-mode boot keeps the PON off, so on that boot
+value the file does not define omits its series, except `state="running"`:
+that is the bit the kernel holds, whichever setting put it there, and the
+file, which describes Fiber 1G alone, decides only when it cannot be read.
+`gpon_host_link_up` needs the kernel parameter. A safe-mode boot keeps the PON off, so on that boot
 every GPON series reads as a stick with no line: `gpon_safe_mode` is the
 reason. `OdiSafeModeBoot`, `OdiSafeModeUnacknowledged` and
 `OdiHostLinkFallback` (docs/ALERTS.md) fire on them. The rendering is

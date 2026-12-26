@@ -500,13 +500,13 @@ tests:
             exp_annotations:
               summary: "s1: the ONU keeps leaving O5"
               description: >-
-                The ONU went from O5 back to O2 at least 3 times in an hour,
-                with the light there: the OLT ranges it, then drops it or
-                stops granting it upstream time. The cause is on the
-                event=onu_state lines of the stick's log: deactivate_onu_id is
-                the OLT dropping it (check the serial, PLOAM password and
-                LOID), no_grants is the OLT leaving it without upstream time.
-                Needs an odi-oss kernel with the GPON line counters
+                The ONU went from O5 back to O2 at least 3 times in an hour: the
+                OLT ranges it, then drops it or stops granting it upstream time.
+                The cause is on the event=onu_state lines of the stick's log:
+                deactivate_onu_id is the OLT dropping it (check the serial, PLOAM
+                password and LOID), no_grants is the OLT leaving it without
+                upstream time, gponact is somebody on the stick activating it
+                again. Needs an odi-oss kernel with the GPON line counters
                 (gpon_onu_state_transitions_total).
       - {eval_time: 140m, alertname: OdiOnuDroppedRepeatedly, exp_alerts: []}
 

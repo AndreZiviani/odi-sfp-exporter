@@ -64,8 +64,10 @@ weak line corrects thousands a second without losing data. An odi-oss kernel
 with AndreZiviani/odi-oss#709 leaves an O5 without grants by itself after 30 s,
 and later each time in a row, up to 16 minutes. There `OdiOnuNoUpstreamGrants`
 fires only once that wait is past 5 minutes, and `OdiOnuDroppedRepeatedly` is
-the one that tells: it counts the returns to O2, whoever caused them (not the
-first of a boot, as the series starts with it). A stick that is not ranged
+the one that tells: it counts the returns from O5 to O2, whether the OLT, that
+30 s wait or a `gponact` written by hand caused them (not the first of a boot,
+as the series starts with it; after a reboot it can be counted, while the hour
+still holds a higher count from before). A stick that is not ranged
 again stays in O2 and `OdiOnuNotOperational` fires. These three need an odi-oss
 kernel with the counters; on any other the series are absent and the rules stay
 silent. `OdiPortReceiveErrors` covers the Ethernet side of both ports.

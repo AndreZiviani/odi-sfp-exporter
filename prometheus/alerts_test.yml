@@ -480,7 +480,8 @@ tests:
   # Leaving O5 for O2 again and again: s1 at the longest wait of the kernel
   # (every 17 minutes; the series starts with the first drop, which is not
   # counted), s2 twice in the hour, s3 loses the light instead (O5
-  # to O6), s4 stays up. s1 stops at minute 68 and the alert clears.
+  # to O6), s4 stays up, s5 fails ranging again and again (O4 to O2, never
+  # in O5). s1 stops at minute 68 and the alert clears.
   - interval: 1m
     input_series:
       - series: 'gpon_onu_state_transitions_total{job="odi",instance="s1",from="O5",to="O2"}'
@@ -491,6 +492,8 @@ tests:
         values: '0+1x150'
       - series: 'gpon_onu_state_transitions_total{job="odi",instance="s4",from="O5",to="O2"}'
         values: '0x150'
+      - series: 'gpon_onu_state_transitions_total{job="odi",instance="s5",from="O4",to="O2"}'
+        values: '0+1x150'
     alert_rule_test:
       - {eval_time: 40m, alertname: OdiOnuDroppedRepeatedly, exp_alerts: []}
       - eval_time: 75m

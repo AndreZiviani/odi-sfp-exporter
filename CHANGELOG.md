@@ -2,6 +2,12 @@
 
 ## Unreleased
 
+- `prometheus/alerts.yml`: `OdiOnuDroppedRepeatedly`, the ONU went from O5 back
+  to O2 at least 3 times in an hour. An odi-oss kernel with
+  AndreZiviani/odi-oss#709 leaves an O5 the OLT stopped granting after 30 s, so
+  `OdiOnuNoUpstreamGrants`, which wants 5 minutes of it, fires late there or
+  not at all.
+
 - ci: the release notes are the CHANGELOG section of the tag again. The headings
   carry the date, which the release job did not expect, so it published its
   generic text instead.

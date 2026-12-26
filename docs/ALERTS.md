@@ -46,6 +46,7 @@ including a healthy stick on which nothing may fire.
 | `OdiGponAlarm` | warning | any other `gpon_alarm` (`sf`, `sd`, `tx_too_long`, `tx_mismatch`) asserted for 5 min |
 | `OdiOmciNoServices` | critical | in O5 with `gpon_omci_services == 0` for 5 min: ranged but not provisioned, the wrong-identity case |
 | `OdiOnuNoUpstreamGrants` | critical | in O5 while `gpon_ds_bwmap_allocations_total` has not moved for 5 min (plus 2 min): the OLT stopped granting the ONU upstream time |
+| `OdiOnuDroppedRepeatedly` | critical | the ONU went from O5 back to O2 at least 3 times in an hour (`gpon_onu_state_transitions_total`): the OLT ranges it, then drops it or stops granting |
 | `OdiFecUncorrectable` | warning | `gpon_ds_fec_codewords_total{result="uncorrectable"}` increasing for 10 min: data is lost on the fibre |
 | `OdiOmciServicesDropped` | warning | fewer services than the 6-hour maximum, but not zero, for 15 min |
 | `OdiPortReceiveErrors` | warning | more than 10 malformed frames (CRC, fragment, jabber, undersize) in 15 min on one port, for 15 min; port 3 (CPU) undersize excluded: it is the OMCI replies (METRICS.md, "Known caveats") |
@@ -59,10 +60,15 @@ fire on an older odi-oss kernel. The line counters from odi-oss (METRICS.md, "Th
 link") add what the ONU sees itself: `OdiOnuNoUpstreamGrants` is the stuck
 ONU, and `OdiFecUncorrectable` is data lost on the fibre. Corrected FEC
 codewords and BIP errors are on the dashboard rather than alerted on, since a
-weak line corrects thousands a second without losing data. These two need an
-odi-oss kernel with the counters; on any other the series are absent and the
-rules stay silent. `OdiPortReceiveErrors` covers the Ethernet side of both
-ports.
+weak line corrects thousands a second without losing data. An odi-oss kernel
+with AndreZiviani/odi-oss#709 leaves an O5 without grants by itself after 30 s,
+and later each time in a row, up to 16 minutes. There `OdiOnuNoUpstreamGrants`
+fires only once that wait is past 5 minutes, and `OdiOnuDroppedRepeatedly` is
+the one that tells: it counts the returns to O2, whoever caused them (not the
+first of a boot, as the series starts with it). A stick that is not ranged
+again stays in O2 and `OdiOnuNotOperational` fires. These three need an odi-oss
+kernel with the counters; on any other the series are absent and the rules stay
+silent. `OdiPortReceiveErrors` covers the Ethernet side of both ports.
 
 ### Optics
 
@@ -194,7 +200,7 @@ the one the sticks are scraped into). Three things to set after the import:
 
   | rules | panel |
   |---|---|
-  | OdiOnuNotOperational | 206 ONU state over time |
+  | OdiOnuNotOperational, OdiOnuDroppedRepeatedly | 206 ONU state over time |
   | OdiGponAlarmCritical, OdiGponAlarm | 102 GPON Alarms by type |
   | OdiOmciNoServices, OdiOmciServicesDropped | 201 OMCI Services |
   | OdiOmciDown | 643 OMCI frames/s |

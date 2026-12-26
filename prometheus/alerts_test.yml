@@ -477,6 +477,39 @@ tests:
               description: "For 30 minutes s1 has run a slot that sw_commit does not name in at least one copy of the U-Boot environment (gpon_boot_slot, gpon_committed_slot say which): a trial boot. The next reset boots the other slot. Once the trial is checked, commit it on the stick with nv commit <slot> and slot-state.sh; otherwise reboot it back."
       - {eval_time: 75m, alertname: OdiUncommittedImage, exp_alerts: []}
 
+  # Leaving O5 for O2 again and again: s1 at the longest wait of the kernel
+  # (every 17 minutes; the series starts with the first drop, which is not
+  # counted), s2 twice in the hour, s3 loses the light instead (O5
+  # to O6), s4 stays up. s1 stops at minute 68 and the alert clears.
+  - interval: 1m
+    input_series:
+      - series: 'gpon_onu_state_transitions_total{job="odi",instance="s1",from="O5",to="O2"}'
+        values: '_x17 1x16 2x16 3x16 4x90'
+      - series: 'gpon_onu_state_transitions_total{job="odi",instance="s2",from="O5",to="O2"}'
+        values: '0x20 1x10 2x120'
+      - series: 'gpon_onu_state_transitions_total{job="odi",instance="s3",from="O5",to="O6"}'
+        values: '0+1x150'
+      - series: 'gpon_onu_state_transitions_total{job="odi",instance="s4",from="O5",to="O2"}'
+        values: '0x150'
+    alert_rule_test:
+      - {eval_time: 40m, alertname: OdiOnuDroppedRepeatedly, exp_alerts: []}
+      - eval_time: 75m
+        alertname: OdiOnuDroppedRepeatedly
+        exp_alerts:
+          - exp_labels: {severity: critical, job: odi, instance: s1}
+            exp_annotations:
+              summary: "s1: the ONU keeps leaving O5"
+              description: >-
+                The ONU went from O5 back to O2 at least 3 times in an hour,
+                with the light there: the OLT ranges it, then drops it or
+                stops granting it upstream time. The cause is on the
+                event=onu_state lines of the stick's log: deactivate_onu_id is
+                the OLT dropping it (check the serial, PLOAM password and
+                LOID), no_grants is the OLT leaving it without upstream time.
+                Needs an odi-oss kernel with the GPON line counters
+                (gpon_onu_state_transitions_total).
+      - {eval_time: 140m, alertname: OdiOnuDroppedRepeatedly, exp_alerts: []}
+
   # The stuck ONU: O5 throughout, the BWmap allocation counter grows for 30
   # minutes (s1, s2) and then stands still on s1 only. s3 is in O1 with a flat
   # counter (the state alert covers it, not this one). Uncorrectable FEC

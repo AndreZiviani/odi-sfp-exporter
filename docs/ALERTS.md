@@ -202,7 +202,8 @@ the one the sticks are scraped into). Three things to set after the import:
 
   | rules | panel |
   |---|---|
-  | OdiOnuNotOperational, OdiOnuDroppedRepeatedly | 206 ONU state over time |
+  | OdiOnuNotOperational | 206 ONU state over time |
+  | OdiOnuDroppedRepeatedly | 632 ONU state transitions |
   | OdiGponAlarmCritical, OdiGponAlarm | 102 GPON Alarms by type |
   | OdiOmciNoServices, OdiOmciServicesDropped | 201 OMCI Services |
   | OdiOmciDown | 643 OMCI frames/s |

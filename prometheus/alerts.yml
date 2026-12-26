@@ -178,6 +178,32 @@ groups:
             not with a fixed number. Needs an odi-oss kernel with the GPON
             line counters (gpon_ds_bwmap_allocations_total).
 
+      # Served and dropped, again and again. O5 to O2 is the OLT giving the ONU
+      # up (loss of light goes to O6), or an odi-oss kernel leaving an O5 the
+      # OLT stopped granting, which waits 30 s and then up to 16 minutes, too
+      # short for the rule above and still about 3.5 times an hour, or a
+      # gponact written by hand while in O5. 2.5 and not 2: increase()
+      # extrapolates two drops to a little more than 2. The first drop of a
+      # boot is not counted, because the series starts with it (after a reboot
+      # it can be, while the range still holds a higher count from before).
+      - alert: OdiOnuDroppedRepeatedly
+        expr: |
+          sum by (job, instance)
+          (increase(gpon_onu_state_transitions_total{from="O5",to="O2"}[1h])) > 2.5
+        labels:
+          severity: critical
+        annotations:
+          summary: "{{ $labels.instance }}: the ONU keeps leaving O5"
+          description: >-
+            The ONU went from O5 back to O2 at least 3 times in an hour: the
+            OLT ranges it, then drops it or stops granting it upstream time.
+            The cause is on the event=onu_state lines of the stick's log:
+            deactivate_onu_id is the OLT dropping it (check the serial, PLOAM
+            password and LOID), no_grants is the OLT leaving it without
+            upstream time, gponact is somebody on the stick activating it
+            again. Needs an odi-oss kernel with the GPON line counters
+            (gpon_onu_state_transitions_total).
+
       # Data lost on the fibre: FEC could not repair the codeword. Corrected
       # codewords are the weak-line signal and are on the dashboard; this is
       # the line past what FEC can hide.

@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+## v1.14.0 (2026-12-29)
+
 - `prometheus/alerts.yml`: `OdiOnuDroppedRepeatedly`, the ONU went from O5 back
   to O2 at least 3 times in an hour. An odi-oss kernel with
   AndreZiviani/odi-oss#709 leaves an O5 the OLT stopped granting after 30 s, so
@@ -11,6 +13,9 @@
 - ci: the release notes are the CHANGELOG section of the tag again. The headings
   carry the date, which the release job did not expect, so it published its
   generic text instead.
+
+- ci: the release job uses softprops/action-gh-release 3.1.0 (was 3.0.6,
+  #55).
 
 ## v1.13.1 (2026-12-25)
 

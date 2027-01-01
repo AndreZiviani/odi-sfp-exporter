@@ -8048,7 +8048,7 @@
         "spec": {
           "id": 801,
           "title": "SoC die temperature",
-          "description": "The chip of the stick, not the optics module (panel 1). Not calibrated: a trend, good to a few degrees (odi-oss only)",
+          "description": "The chip of the stick, not the optics module (Transceiver Temperature). Not calibrated: a trend, good to a few degrees (odi-oss only)",
           "links": [],
           "data": {
             "kind": "QueryGroup",

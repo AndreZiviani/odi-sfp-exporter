@@ -558,8 +558,8 @@ groups:
             available.
 
       # A daemon that keeps dying, from /var/run/respawn on odi-oss. The
-      # degraded gauge is rewritten only at a start and reads 0 again during
-      # the longer waits, hence the 5 minute maximum. The restart count
+      # state file is rewritten only at a start, and the gauge reads 0 again
+      # during the longer waits, hence the 5 minute maximum. The restart count
       # catches a loop too slow to be degraded; 5.5 and not 5 because
       # increase() extrapolates, and a settings apply restarts daemons too.
       - alert: OdiServiceCrashLoop

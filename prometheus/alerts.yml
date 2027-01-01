@@ -225,7 +225,7 @@ groups:
       # OdiFecUncorrectable says when data is lost. Left quiet out of O5 and
       # while a line alarm is raised (sd is this same error rate against the
       # threshold of the OLT). 2.5 bits a second is about 1e-9 of 2.48832
-      # Gb/s. Provisional: no baseline has been measured.
+      # Gb/s. Healthy sticks stay under 0.05 bits a second (docs/ALERTS.md).
       - alert: OdiBipErrors
         expr: |
           sum by (job, instance) (rate(gpon_ds_bip_error_bits_total[5m])) > 2.5
@@ -241,7 +241,7 @@ groups:
             The ONU counts more than 2.5 downstream bit errors a second (a
             bit error rate of about 1e-9) with downstream FEC off, for 15
             minutes, so nothing repairs them. Check gpon_rx_power_dbm and
-            clean or inspect the connectors. The threshold is provisional.
+            clean or inspect the connectors.
 
       - alert: OdiOmciServicesDropped
         expr: |
@@ -283,7 +283,8 @@ groups:
       # Upload loss. Frames the router sends faster than the fibre takes them
       # are dropped at port 0, the host side. The same counter has the frames
       # a VLAN rule refuses, so both a share of the traffic and a floor are
-      # asked for. Provisional: no baseline has been measured.
+      # asked for. A healthy line passes both for a few minutes a week, not
+      # 15 in a row (docs/ALERTS.md).
       - alert: OdiUpstreamDrops
         expr: |
           (
@@ -304,7 +305,6 @@ groups:
             slow upload looks like when the router sends faster than the
             fibre takes it. Frames a VLAN rule refuses are counted here too.
             See Slow upload in the odi-oss troubleshooting guide (HOST_PAUSE).
-            The threshold is provisional.
 
   - name: odi-optics
     rules:
@@ -581,9 +581,9 @@ groups:
 
       # The chip of the stick, not the optics module. No limit of the chip is
       # documented and the sensor is not calibrated (docs/METRICS.md), so
-      # this is a cautious figure: the one stick measured read 62 C, and 63
-      # to 65 C under the stock firmware. The odi-oss kernel logs its own
-      # soft limit at 95 C.
+      # this is a cautious figure: healthy sticks read 68 C at the median and
+      # 72 C at most (docs/ALERTS.md). The odi-oss kernel logs its own soft
+      # limit at 95 C.
       - alert: OdiSocTemperatureHigh
         expr: gpon_soc_temperature_celsius > 90
         for: 10m

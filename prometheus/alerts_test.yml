@@ -828,14 +828,14 @@ tests:
           - exp_labels: {severity: warning, job: odi, instance: s1}
             exp_annotations:
               summary: "s1: 0.4% of upload frames dropped"
-              description: "More than 0.1% of the frames received from the router were dropped, and more than 1 a second, for 15 minutes. This is what a slow upload looks like when the router sends faster than the fibre takes it. Frames a VLAN rule refuses are counted here too. See Slow upload in the odi-oss troubleshooting guide (HOST_PAUSE). The threshold is provisional."
+              description: "More than 0.1% of the frames received from the router were dropped, and more than 1 a second, for 15 minutes. This is what a slow upload looks like when the router sends faster than the fibre takes it. Frames a VLAN rule refuses are counted here too. See Slow upload in the odi-oss troubleshooting guide (HOST_PAUSE)."
       - eval_time: 40m
         alertname: OdiUpstreamDrops
         exp_alerts:
           - exp_labels: {severity: warning, job: odi, instance: s1}
             exp_annotations:
               summary: "s1: 0.4% of upload frames dropped"
-              description: "More than 0.1% of the frames received from the router were dropped, and more than 1 a second, for 15 minutes. This is what a slow upload looks like when the router sends faster than the fibre takes it. Frames a VLAN rule refuses are counted here too. See Slow upload in the odi-oss troubleshooting guide (HOST_PAUSE). The threshold is provisional."
+              description: "More than 0.1% of the frames received from the router were dropped, and more than 1 a second, for 15 minutes. This is what a slow upload looks like when the router sends faster than the fibre takes it. Frames a VLAN rule refuses are counted here too. See Slow upload in the odi-oss troubleshooting guide (HOST_PAUSE)."
 
   # Below the ratio (0.05% of a fast upload), below the floor on an idle port
   # (half of very few frames), and drops on the PON side: none fires. The port 0
@@ -890,14 +890,14 @@ tests:
           - exp_labels: {severity: warning, job: odi, instance: s1}
             exp_annotations:
               summary: "s1: downstream bit errors with FEC off"
-              description: "The ONU counts more than 2.5 downstream bit errors a second (a bit error rate of about 1e-9) with downstream FEC off, for 15 minutes, so nothing repairs them. Check gpon_rx_power_dbm and clean or inspect the connectors. The threshold is provisional."
+              description: "The ONU counts more than 2.5 downstream bit errors a second (a bit error rate of about 1e-9) with downstream FEC off, for 15 minutes, so nothing repairs them. Check gpon_rx_power_dbm and clean or inspect the connectors."
       - eval_time: 40m
         alertname: OdiBipErrors
         exp_alerts:
           - exp_labels: {severity: warning, job: odi, instance: s1}
             exp_annotations:
               summary: "s1: downstream bit errors with FEC off"
-              description: "The ONU counts more than 2.5 downstream bit errors a second (a bit error rate of about 1e-9) with downstream FEC off, for 15 minutes, so nothing repairs them. Check gpon_rx_power_dbm and clean or inspect the connectors. The threshold is provisional."
+              description: "The ONU counts more than 2.5 downstream bit errors a second (a bit error rate of about 1e-9) with downstream FEC off, for 15 minutes, so nothing repairs them. Check gpon_rx_power_dbm and clean or inspect the connectors."
 
   # The same errors with FEC on downstream, out of O5, with sf, sd, los, lof
   # or lom raised, and a rate under the threshold: none fires.

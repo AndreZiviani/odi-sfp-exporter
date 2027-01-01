@@ -48,10 +48,10 @@ including a healthy stick on which nothing may fire.
 | `OdiOnuNoUpstreamGrants` | critical | in O5 while `gpon_ds_bwmap_allocations_total` has not moved for 5 min (plus 2 min): the OLT stopped granting the ONU upstream time |
 | `OdiOnuDroppedRepeatedly` | critical | the ONU went from O5 back to O2 at least 3 times in an hour (`gpon_onu_state_transitions_total`): the OLT ranges it, then drops it or stops granting |
 | `OdiFecUncorrectable` | warning | `gpon_ds_fec_codewords_total{result="uncorrectable"}` increasing for 10 min: data is lost on the fibre |
-| `OdiBipErrors` | warning | more than 2.5 downstream bit errors a second (`gpon_ds_bip_error_bits_total`, a rate of about 1e-9) for 15 min, with downstream FEC off, in O5 and with no `los`, `lof`, `lom`, `sf` or `sd` raised. Provisional |
+| `OdiBipErrors` | warning | more than 2.5 downstream bit errors a second (`gpon_ds_bip_error_bits_total`, a rate of about 1e-9) for 15 min, with downstream FEC off, in O5 and with no `los`, `lof`, `lom`, `sf` or `sd` raised |
 | `OdiOmciServicesDropped` | warning | fewer services than the 6-hour maximum, but not zero, for 15 min |
 | `OdiPortReceiveErrors` | warning | more than 10 malformed frames (CRC, fragment, jabber, undersize) in 15 min on one port, for 15 min; port 3 (CPU) undersize excluded: it is the OMCI replies (METRICS.md, "Known caveats") |
-| `OdiUpstreamDrops` | warning | for 15 min, more than 0.1% of the frames received from the router dropped (`gpon_port_receive_drops_total{port="0"}`), and more than 1 a second: upload loss. Provisional |
+| `OdiUpstreamDrops` | warning | for 15 min, more than 0.1% of the frames received from the router dropped (`gpon_port_receive_drops_total{port="0"}`), and more than 1 a second: upload loss |
 
 `sf` and `sd` are signal fail and signal degrade, raised by the ONU when the
 downstream bit error rate crosses the thresholds the OLT set (G.984.3
@@ -164,10 +164,10 @@ also fails scrapes, and `OdiExporterDown` may be what tells.
 
 `OdiSocTemperatureHigh` is about the chip, not the optics module
 (`OdiModuleTemperatureHigh`). **No limit of the chip is documented**, and the
-sensor is not calibrated (METRICS.md). 90 C is a cautious choice: one stick
-read 62 C, and 63 to 65 C under the stock firmware, and the odi-oss kernel logs
-its own soft limit (`temp1_max`) at 95 C. Lowering or raising that limit on the stick does
-not move this rule. Provisional.
+sensor is not calibrated (METRICS.md). 90 C is a cautious choice: it is 18 C
+above the highest reading of the healthy sticks ("Measured baseline"), and the
+odi-oss kernel logs its own soft limit (`temp1_max`) at 95 C. Lowering or
+raising that limit on the stick does not move this rule.
 
 `OdiMemoryLow` is a margin above the odi-oss kernel watchdog memory floor,
 which resets the stick when `MemAvailable` stays under 2048 KB. The rule
@@ -213,12 +213,25 @@ deliberate save or restore as well: the question it asks is whether anyone
 meant it. odi-oss `tools/config-backup.sh` keeps a copy of the config per
 change to compare against.
 
-## Provisional thresholds
+## Measured baseline
 
-The numbers of `OdiUpstreamDrops`, `OdiBipErrors` and `OdiSocTemperatureHigh`
-were chosen without a baseline. Run these over 7 days on sticks that work well,
-and raise a threshold that the healthy maximum comes near. With less than 7
-days of data they cover what there is.
+For `OdiUpstreamDrops`, `OdiBipErrors` and `OdiSocTemperatureHigh`: two
+healthy sticks on two providers, over the 7 days to 2027-01-01, downstream FEC
+off on both.
+
+- **Drops at port 0.** On the busy line the highest 5 minute share was 0.31%
+  and the highest rate 2.6 a second. Both are above the numbers of the alert
+  (0.1% and 1 a second): what keeps it quiet is the 15 minutes. The whole
+  condition held for 4 minutes of the week, consecutive or not. On the idle
+  line one 5 minute window had a share of 11.7% at under 1 frame a second,
+  which is why the alert also asks for a rate.
+- **Downstream bit errors.** At most 0.05 a second (alert: 2.5).
+- **SoC temperature.** Median 68 C and highest 72 C on both (alert: 90).
+- **Transmit drops.** None on any port.
+
+This says the three stay quiet on lines like these. It does not say how early
+they fire on a bad one, and a line with downstream FEC on was not measured. To
+take the same numbers on your own sticks:
 
 ```promql
 # upload loss: the worst share and the worst rate (alert: 0.001 and 1/s)

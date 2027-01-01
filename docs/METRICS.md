@@ -494,7 +494,10 @@ that died and is still inside its wait shows as the previous start, so the
 series describe the restart budget, not liveness.
 
     increase(gpon_service_restarts_total[1h]) > 3     # restarting repeatedly
-    gpon_service_degraded == 1                        # in a crash loop now
+    max_over_time(gpon_service_degraded[5m]) == 1     # in a crash loop
+
+The maximum, because a degraded daemon reads 0 once its latest start is
+`stable_s` old, also while a longer wait before the next start is still running.
 
 The parse and rendering are `src/respawn_state.h`, tested natively against
 fixtures in the format `respawn.sh` writes (`test/test_respawn_state.c`,

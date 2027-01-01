@@ -2,6 +2,15 @@
 
 ## Unreleased
 
+- `prometheus/alerts.yml`: four new rules. `OdiServiceCrashLoop` (a daemon
+  degraded, or restarted 6 or more times in an hour), `OdiSocTemperatureHigh`
+  (the SoC die above 90 C), `OdiUpstreamDrops` (frames from the router dropped
+  at port 0, what a slow upload looks like) and `OdiBipErrors` (downstream bit
+  errors with FEC off). The thresholds of the last three are provisional;
+  docs/ALERTS.md has the queries to check them.
+- `grafana/gpon-stats.json`: panels for the SoC die temperature, CPU use and
+  service restarts.
+
 ## v1.14.0 (2026-12-29)
 
 - `prometheus/alerts.yml`: `OdiOnuDroppedRepeatedly`, the ONU went from O5 back

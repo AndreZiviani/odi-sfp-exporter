@@ -48,8 +48,10 @@ including a healthy stick on which nothing may fire.
 | `OdiOnuNoUpstreamGrants` | critical | in O5 while `gpon_ds_bwmap_allocations_total` has not moved for 5 min (plus 2 min): the OLT stopped granting the ONU upstream time |
 | `OdiOnuDroppedRepeatedly` | critical | the ONU went from O5 back to O2 at least 3 times in an hour (`gpon_onu_state_transitions_total`): the OLT ranges it, then drops it or stops granting |
 | `OdiFecUncorrectable` | warning | `gpon_ds_fec_codewords_total{result="uncorrectable"}` increasing for 10 min: data is lost on the fibre |
+| `OdiBipErrors` | warning | more than 2.5 downstream bit errors a second (`gpon_ds_bip_error_bits_total`, a rate of about 1e-9) for 15 min, with downstream FEC off, in O5 and with no `los`, `lof`, `lom`, `sf` or `sd` raised. Provisional |
 | `OdiOmciServicesDropped` | warning | fewer services than the 6-hour maximum, but not zero, for 15 min |
 | `OdiPortReceiveErrors` | warning | more than 10 malformed frames (CRC, fragment, jabber, undersize) in 15 min on one port, for 15 min; port 3 (CPU) undersize excluded: it is the OMCI replies (METRICS.md, "Known caveats") |
+| `OdiUpstreamDrops` | warning | for 15 min, more than 0.1% of the frames received from the router dropped (`gpon_port_receive_drops_total{port="0"}`), and more than 1 a second: upload loss. Provisional |
 
 `sf` and `sd` are signal fail and signal degrade, raised by the ONU when the
 downstream bit error rate crosses the thresholds the OLT set (G.984.3
@@ -59,8 +61,11 @@ downstream bit error rate crosses the thresholds the OLT set (G.984.3
 fire on an older odi-oss kernel. The line counters from odi-oss (METRICS.md, "The GPON
 link") add what the ONU sees itself: `OdiOnuNoUpstreamGrants` is the stuck
 ONU, and `OdiFecUncorrectable` is data lost on the fibre. Corrected FEC
-codewords and BIP errors are on the dashboard rather than alerted on, since a
-weak line corrects thousands a second without losing data. An odi-oss kernel
+codewords are on the dashboard rather than alerted on, since a weak line
+corrects thousands a second without losing data. BIP errors alert only with
+downstream FEC off (`gpon_fec_active{direction="ds"}` 0), where nothing repairs
+them and `OdiFecUncorrectable` has nothing to count; `sf` and `sd`, when raised,
+are `OdiGponAlarm` and silence it. An odi-oss kernel
 with AndreZiviani/odi-oss#709 leaves an O5 without grants by itself after 30 s,
 and later each time in a row, up to 16 minutes. There `OdiOnuNoUpstreamGrants`
 fires only once that wait is past 5 minutes, and `OdiOnuDroppedRepeatedly` is
@@ -71,6 +76,14 @@ still holds a higher count from before). A stick that is not ranged
 again stays in O2 and `OdiOnuNotOperational` fires. These three need an odi-oss
 kernel with the counters; on any other the series are absent and the rules stay
 silent. `OdiPortReceiveErrors` covers the Ethernet side of both ports.
+
+`OdiUpstreamDrops` is what a slow upload looks like: the router sends faster
+than the fibre takes the data and the switch drops the excess at port 0 (odi-oss
+troubleshooting guide, "Slow upload, or uploads that lose packets"; the
+`HOST_PAUSE` setting). The same counter has the frames a VLAN rule refuses
+(odi-oss `docs/SWITCH.md`), so a router that keeps sending a VLAN the line does
+not carry can fire it too. It needs 15 minutes of loss, so one speed test does
+not fire it. Drops on the other ports are on the dashboard and not alerted on.
 
 ### Optics
 
@@ -126,6 +139,8 @@ long before it crosses an absolute limit.
 | `OdiSafeModeBoot` | critical | `gpon_safe_mode` is 1 for 1 min: a safe-mode boot, the PON off, and the default password in force for that boot when a power cycle led into it |
 | `OdiSafeModeUnacknowledged` | warning | a safe-mode record waits for 30 min after a normal boot: it may have cleared `HOST_AUTONEG` or `HOST_SERDES` |
 | `OdiHostLinkFallback` | warning | `gpon_host_autoneg_fallback` is 1 for 5 min: `HOST_AUTONEG` is off but the host port runs auto-negotiation this boot |
+| `OdiServiceCrashLoop` | warning | a daemon is degraded (five or more short runs in a row, seen in the last 5 min), or was restarted 6 or more times in an hour (`gpon_service_restarts_total`) |
+| `OdiSocTemperatureHigh` | warning | the SoC die above 90 C for 10 min (`gpon_soc_temperature_celsius`) |
 
 **Depends on `gpon_last_reset_reason` and `gpon_boot_count`**, which come
 from odi-oss `/proc/odi_ramlog_prev` and need both an exporter release that
@@ -136,6 +151,23 @@ unaffected. A power cycle clears the ramlog, so `gpon_boot_count` restarts at
 power cycle is not counted as a reset. The boot that follows the power cycle
 is not counted either, only the reboots after it. A reboot that happens
 between two scrapes counts once even if the count rose by more.
+
+`OdiServiceCrashLoop` reads the state files of the odi-oss respawn script, so
+it **depends on `gpon_service_restarts_total` and `gpon_service_degraded`** and
+never fires on the stock firmware or an image without `/var/run/respawn`.
+`gpon_service_degraded` reads 0 again once a start is `stable_s` (30 s) old,
+even while the daemon is still waiting to be started again, which is why the
+rule takes the maximum of 5 minutes. `gpon_service_backoff` is not alerted on:
+one short run sets it. A settings apply restarts daemons and is counted, so a
+long session of changes can reach 6 in an hour. A `metricsd` that keeps dying
+also fails scrapes, and `OdiExporterDown` may be what tells.
+
+`OdiSocTemperatureHigh` is about the chip, not the optics module
+(`OdiModuleTemperatureHigh`). **No limit of the chip is documented**, and the
+sensor is not calibrated (METRICS.md). 90 C is a cautious choice: one stick
+read 62 C, and 63 to 65 C under the stock firmware, and the odi-oss kernel logs
+its own soft limit (`temp1_max`) at 95 C. Lowering or raising that limit on the stick does
+not move this rule. Provisional.
 
 `OdiMemoryLow` is a margin above the odi-oss kernel watchdog memory floor,
 which resets the stick when `MemAvailable` stays under 2048 KB. The rule
@@ -181,6 +213,37 @@ deliberate save or restore as well: the question it asks is whether anyone
 meant it. odi-oss `tools/config-backup.sh` keeps a copy of the config per
 change to compare against.
 
+## Provisional thresholds
+
+The numbers of `OdiUpstreamDrops`, `OdiBipErrors` and `OdiSocTemperatureHigh`
+were chosen without a baseline. Run these over 7 days on sticks that work well,
+and raise a threshold that the healthy maximum comes near. With less than 7
+days of data they cover what there is.
+
+```promql
+# upload loss: the worst share and the worst rate (alert: 0.001 and 1/s)
+max_over_time((sum by (instance) (rate(gpon_port_receive_drops_total{port="0"}[5m])) / sum by (instance) (rate(gpon_port_receive_packets_total{port="0"}[5m])))[7d:5m])
+max_over_time(sum by (instance) (rate(gpon_port_receive_drops_total{port="0"}[5m]))[7d:5m])
+# minutes of the week in which the alert condition held (no result: never)
+count_over_time((((sum by (instance) (rate(gpon_port_receive_drops_total{port="0"}[5m])) / sum by (instance) (rate(gpon_port_receive_packets_total{port="0"}[5m]))) > 0.001) and on (instance) (sum by (instance) (rate(gpon_port_receive_drops_total{port="0"}[5m])) > 1))[7d:1m])
+# every port, both directions
+max_over_time(rate(gpon_port_receive_drops_total[5m])[7d:5m])
+max_over_time(rate(gpon_port_transmit_drops_total[5m])[7d:5m])
+
+# bit errors: the worst rate (alert: 2.5/s), the total, and whether FEC was ever off
+max_over_time(sum by (instance) (rate(gpon_ds_bip_error_bits_total[5m]))[7d:5m])
+sum by (instance) (increase(gpon_ds_bip_error_bits_total[7d]))
+min_over_time(gpon_fec_active{direction="ds"}[7d])
+
+# SoC temperature (alert: 90), next to the module
+max_over_time(gpon_soc_temperature_celsius[7d])
+quantile_over_time(0.5, gpon_soc_temperature_celsius[7d])
+max_over_time(gpon_temperature_celsius[7d])
+
+# restarts in the week, per daemon
+increase(gpon_service_restarts_total[7d])
+```
+
 ## Grafana Cloud and Slack
 
 Grafana can import the file as Grafana-managed rules (Alerting > Alert rules >
@@ -210,6 +273,10 @@ the one the sticks are scraped into). Three things to set after the import:
   | OdiOnuNoUpstreamGrants | 664 Upstream grants/s |
   | OdiFecUncorrectable | 663 Line errors/s |
   | OdiPortReceiveErrors | 106 Port Hardware Receive Errors |
+  | OdiUpstreamDrops | 400 Switch Port Drops |
+  | OdiBipErrors | 613 BIP-8 errors/s |
+  | OdiServiceCrashLoop | 803 Service restarts |
+  | OdiSocTemperatureHigh | 801 SoC die temperature |
   | OdiRxPower*, OdiTxPowerOutOfRange | 9 PON Optical Power Trend |
   | OdiLaserBiasRising | 5 Bias Current |
   | OdiModuleTemperature* | 1 Transceiver Temperature |

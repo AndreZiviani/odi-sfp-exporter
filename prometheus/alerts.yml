@@ -221,6 +221,28 @@ groups:
             arriving for 10 minutes: data is being lost on the fibre. Check
             gpon_rx_power_dbm and clean or inspect the connectors.
 
+      # Bit errors with FEC off, so nothing repairs them. With FEC on,
+      # OdiFecUncorrectable says when data is lost. Left quiet out of O5 and
+      # while a line alarm is raised (sd is this same error rate against the
+      # threshold of the OLT). 2.5 bits a second is about 1e-9 of 2.48832
+      # Gb/s. Healthy sticks stay under 0.05 bits a second (docs/ALERTS.md).
+      - alert: OdiBipErrors
+        expr: |
+          sum by (job, instance) (rate(gpon_ds_bip_error_bits_total[5m])) > 2.5
+          and on (job, instance) gpon_fec_active{direction="ds"} == 0
+          and on (job, instance) gpon_onu_state == 5
+          unless on (job, instance) gpon_alarm{alarm=~"los|lof|lom|sf|sd"} == 1
+        for: 15m
+        labels:
+          severity: warning
+        annotations:
+          summary: "{{ $labels.instance }}: downstream bit errors with FEC off"
+          description: >-
+            The ONU counts more than 2.5 downstream bit errors a second (a
+            bit error rate of about 1e-9) with downstream FEC off, for 15
+            minutes, so nothing repairs them. Check gpon_rx_power_dbm and
+            clean or inspect the connectors.
+
       - alert: OdiOmciServicesDropped
         expr: |
           gpon_omci_services > 0
@@ -257,6 +279,32 @@ groups:
             {{ $value | printf "%.0f" }} malformed frames (CRC, fragments,
             jabbers, undersize) in 15 minutes on port {{ $labels.port }}
             (2 is the PON side, 0 the host side, 3 the CPU), sustained for 15 minutes.
+
+      # Upload loss. Frames the router sends faster than the fibre takes them
+      # are dropped at port 0, the host side. The same counter has the frames
+      # a VLAN rule refuses, so both a share of the traffic and a floor are
+      # asked for. A healthy line passes both for a few minutes a week, not
+      # 15 in a row (docs/ALERTS.md).
+      - alert: OdiUpstreamDrops
+        expr: |
+          (
+            sum by (job, instance) (rate(gpon_port_receive_drops_total{port="0"}[5m]))
+            /
+            sum by (job, instance) (rate(gpon_port_receive_packets_total{port="0"}[5m]))
+          ) > 0.001
+          and on (job, instance)
+          sum by (job, instance) (rate(gpon_port_receive_drops_total{port="0"}[5m])) > 1
+        for: 15m
+        labels:
+          severity: warning
+        annotations:
+          summary: "{{ $labels.instance }}: {{ $value | humanizePercentage }} of upload frames dropped"
+          description: >-
+            More than 0.1% of the frames received from the router were
+            dropped, and more than 1 a second, for 15 minutes. This is what a
+            slow upload looks like when the router sends faster than the
+            fibre takes it. Frames a VLAN rule refuses are counted here too.
+            See Slow upload in the odi-oss troubleshooting guide (HOST_PAUSE).
 
   - name: odi-optics
     rules:
@@ -508,6 +556,47 @@ groups:
             as an estimate where the kernel or an older exporter gives no
             MemAvailable) has been under 4 MiB for 10 minutes. On odi-oss the kernel watchdog resets the stick at 2 MiB
             available.
+
+      # A daemon that keeps dying, from /var/run/respawn on odi-oss. The
+      # state file is rewritten only at a start, and the gauge reads 0 again
+      # during the longer waits, hence the 5 minute maximum. The restart count
+      # catches a loop too slow to be degraded; 5.5 and not 5 because
+      # increase() extrapolates, and a settings apply restarts daemons too.
+      - alert: OdiServiceCrashLoop
+        expr: |
+          max_over_time(gpon_service_degraded[5m]) == 1
+          or
+          increase(gpon_service_restarts_total[1h]) > 5.5
+        labels:
+          severity: warning
+        annotations:
+          summary: "{{ $labels.instance }}: {{ $labels.service }} keeps restarting"
+          description: >-
+            A daemon of the stick keeps dying: five or more short runs in a
+            row, or 6 or more restarts in an hour. A restart asked for (a
+            settings apply) counts too. Look at the event=respawn lines of
+            the stick log and at /var/run/respawn/{{ $labels.service }}, or
+            take a diagnostics bundle. Needs an odi-oss image with
+            /var/run/respawn.
+
+      # The chip of the stick, not the optics module. No limit of the chip is
+      # documented and the sensor is not calibrated (docs/METRICS.md), so
+      # this is a cautious figure: healthy sticks read 68 C at the median and
+      # 72 C at most (docs/ALERTS.md). The odi-oss kernel logs its own soft
+      # limit at 95 C.
+      - alert: OdiSocTemperatureHigh
+        expr: gpon_soc_temperature_celsius > 90
+        for: 10m
+        labels:
+          severity: warning
+        annotations:
+          summary: "{{ $labels.instance }}: SoC at {{ $value | printf \"%.1f\" }} C"
+          description: >-
+            The SoC die temperature has been above 90 C for 10 minutes. This
+            is a cautious figure, not a limit of the chip: none is
+            documented, and the sensor is not calibrated. Check the airflow
+            around the host port and compare with gpon_temperature_celsius,
+            the module own temperature.
 
       # A trial boot nobody committed. On odi-oss a trial is only ever
       # committed by hand (nv commit), so this is the reminder: the next

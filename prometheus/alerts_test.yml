@@ -47,6 +47,20 @@ tests:
         values: '0x60'
       - series: 'gpon_safe_mode_unacknowledged{job="odi",instance="s1"}'
         values: '0x60'
+      - series: 'gpon_service_restarts_total{job="odi",instance="s1",service="omcid"}'
+        values: '0x60'
+      - series: 'gpon_service_degraded{job="odi",instance="s1",service="omcid"}'
+        values: '0x60'
+      - series: 'gpon_soc_temperature_celsius{job="odi",instance="s1"}'
+        values: '64x60'
+      - series: 'gpon_port_receive_drops_total{job="odi",instance="s1",port="0"}'
+        values: '0x60'
+      - series: 'gpon_port_receive_packets_total{job="odi",instance="s1",port="0",kind="unicast"}'
+        values: '0+60000x60'
+      - series: 'gpon_ds_bip_error_bits_total{job="odi",instance="s1"}'
+        values: '0x60'
+      - series: 'gpon_fec_active{job="odi",instance="s1",direction="ds"}'
+        values: '0x60'
       - series: 'gpon_host_autoneg_fallback{job="odi",instance="s1"}'
         values: '0x60'
     alert_rule_test:
@@ -64,6 +78,10 @@ tests:
       - {eval_time: 60m, alertname: OdiRebooted, exp_alerts: []}
       - {eval_time: 60m, alertname: OdiConfigChanged, exp_alerts: []}
       - {eval_time: 60m, alertname: OdiConfigFileMissing, exp_alerts: []}
+      - {eval_time: 60m, alertname: OdiServiceCrashLoop, exp_alerts: []}
+      - {eval_time: 60m, alertname: OdiSocTemperatureHigh, exp_alerts: []}
+      - {eval_time: 60m, alertname: OdiUpstreamDrops, exp_alerts: []}
+      - {eval_time: 60m, alertname: OdiBipErrors, exp_alerts: []}
 
   # The exporter stops answering: up goes to 0 and every gpon_* series
   # goes stale. Down fires, Absent must not (the failing scrape explains it).
@@ -694,3 +712,286 @@ tests:
                 calibration external. The optical readings assume internal
                 calibration, so they may be wrong on this stick.
 
+  # A daemon in a crash loop: degraded shows only on some scrapes, since the
+  # state file is rewritten at a start and reads healthy during a long wait.
+  - interval: 1m
+    input_series:
+      - series: 'gpon_service_degraded{job="odi",instance="s1",service="omcid"}'
+        values: '0x10 1 0 0 1 0 0 1 0 0 0x20'
+      - series: 'gpon_service_restarts_total{job="odi",instance="s1",service="omcid"}'
+        values: '0x40'
+    alert_rule_test:
+      - eval_time: 15m
+        alertname: OdiServiceCrashLoop
+        exp_alerts:
+          - exp_labels: {severity: warning, job: odi, instance: s1, service: omcid}
+            exp_annotations:
+              summary: "s1: omcid keeps restarting"
+              description: "A daemon of the stick keeps dying: five or more short runs in a row, or 6 or more restarts in an hour. A restart asked for (a settings apply) counts too. Look at the event=respawn lines of the stick log and at /var/run/respawn/omcid, or take a diagnostics bundle. Needs an odi-oss image with /var/run/respawn."
+      - eval_time: 18m
+        alertname: OdiServiceCrashLoop
+        exp_alerts:
+          - exp_labels: {severity: warning, job: odi, instance: s1, service: omcid}
+            exp_annotations:
+              summary: "s1: omcid keeps restarting"
+              description: "A daemon of the stick keeps dying: five or more short runs in a row, or 6 or more restarts in an hour. A restart asked for (a settings apply) counts too. Look at the event=respawn lines of the stick log and at /var/run/respawn/omcid, or take a diagnostics bundle. Needs an odi-oss image with /var/run/respawn."
+      - eval_time: 21m
+        alertname: OdiServiceCrashLoop
+        exp_alerts:
+          - exp_labels: {severity: warning, job: odi, instance: s1, service: omcid}
+            exp_annotations:
+              summary: "s1: omcid keeps restarting"
+              description: "A daemon of the stick keeps dying: five or more short runs in a row, or 6 or more restarts in an hour. A restart asked for (a settings apply) counts too. Look at the event=respawn lines of the stick log and at /var/run/respawn/omcid, or take a diagnostics bundle. Needs an odi-oss image with /var/run/respawn."
+      - {eval_time: 9m, alertname: OdiServiceCrashLoop, exp_alerts: []}
+      - {eval_time: 23m, alertname: OdiServiceCrashLoop, exp_alerts: []}
+      - {eval_time: 30m, alertname: OdiServiceCrashLoop, exp_alerts: []}
+
+  # Slow crash loop, never degraded: one restart every 8 minutes.
+  - interval: 1m
+    input_series:
+      - series: 'gpon_service_restarts_total{job="odi",instance="s1",service="omcid"}'
+        values: '0x7 1x7 2x7 3x7 4x7 5x7 6x7 7x7 8x7'
+    alert_rule_test:
+      - {eval_time: 30m, alertname: OdiServiceCrashLoop, exp_alerts: []}
+      - eval_time: 60m
+        alertname: OdiServiceCrashLoop
+        exp_alerts:
+          - exp_labels: {severity: warning, job: odi, instance: s1, service: omcid}
+            exp_annotations:
+              summary: "s1: omcid keeps restarting"
+              description: "A daemon of the stick keeps dying: five or more short runs in a row, or 6 or more restarts in an hour. A restart asked for (a settings apply) counts too. Look at the event=respawn lines of the stick log and at /var/run/respawn/omcid, or take a diagnostics bundle. Needs an odi-oss image with /var/run/respawn."
+
+  # Four settings applies in an hour, then a reboot that starts the counter
+  # again from 0: no alert.
+  - interval: 1m
+    input_series:
+      - series: 'gpon_service_restarts_total{job="odi",instance="s1",service="omcid"}'
+        values: '0x10 1x10 2x10 3x10 4x10 0x40'
+      - series: 'gpon_service_backoff{job="odi",instance="s1",service="omcid"}'
+        values: '0x10 1x2 0x80'
+      - series: 'gpon_service_degraded{job="odi",instance="s1",service="omcid"}'
+        values: '0x90'
+    alert_rule_test:
+      - {eval_time: 45m, alertname: OdiServiceCrashLoop, exp_alerts: []}
+      - {eval_time: 55m, alertname: OdiServiceCrashLoop, exp_alerts: []}
+      - {eval_time: 90m, alertname: OdiServiceCrashLoop, exp_alerts: []}
+
+  # A restart every 15 minutes for three hours: 12 restarts, never 6 in an hour.
+  - interval: 1m
+    input_series:
+      - series: 'gpon_service_restarts_total{job="odi",instance="s1",service="omcid"}'
+        values: '0x14 1x14 2x14 3x14 4x14 5x14 6x14 7x14 8x14 9x14 10x14 11x14 12x14'
+    alert_rule_test:
+      - {eval_time: 180m, alertname: OdiServiceCrashLoop, exp_alerts: []}
+
+  # A hot SoC with a cool module, and one that only peaks.
+  - interval: 1m
+    input_series:
+      - series: 'gpon_soc_temperature_celsius{job="odi",instance="s1"}'
+        values: '64x10 91x20 64x10'
+      - series: 'gpon_temperature_celsius{job="odi",instance="s1"}'
+        values: '46x40'
+    alert_rule_test:
+      - {eval_time: 15m, alertname: OdiSocTemperatureHigh, exp_alerts: []}
+      - eval_time: 25m
+        alertname: OdiSocTemperatureHigh
+        exp_alerts:
+          - exp_labels: {severity: warning, job: odi, instance: s1}
+            exp_annotations:
+              summary: "s1: SoC at 91.0 C"
+              description: "The SoC die temperature has been above 90 C for 10 minutes. This is a cautious figure, not a limit of the chip: none is documented, and the sensor is not calibrated. Check the airflow around the host port and compare with gpon_temperature_celsius, the module own temperature."
+      - {eval_time: 25m, alertname: OdiModuleTemperatureHigh, exp_alerts: []}
+      - {eval_time: 35m, alertname: OdiSocTemperatureHigh, exp_alerts: []}
+
+  # 90 C itself does not fire.
+  - interval: 1m
+    input_series:
+      - series: 'gpon_soc_temperature_celsius{job="odi",instance="s1"}'
+        values: '90x40'
+    alert_rule_test:
+      - {eval_time: 30m, alertname: OdiSocTemperatureHigh, exp_alerts: []}
+
+  # Upload loss: 0.4% of the frames of the router dropped.
+  - interval: 1m
+    input_series:
+      - series: 'gpon_port_receive_drops_total{job="odi",instance="s1",port="0"}'
+        values: '0+240x60'
+      - series: 'gpon_port_receive_packets_total{job="odi",instance="s1",port="0",kind="unicast"}'
+        values: '0+60000x60'
+      - series: 'gpon_port_receive_packets_total{job="odi",instance="s1",port="0",kind="multicast"}'
+        values: '0x60'
+    alert_rule_test:
+      - {eval_time: 10m, alertname: OdiUpstreamDrops, exp_alerts: []}
+      - eval_time: 20m
+        alertname: OdiUpstreamDrops
+        exp_alerts:
+          - exp_labels: {severity: warning, job: odi, instance: s1}
+            exp_annotations:
+              summary: "s1: 0.4% of upload frames dropped"
+              description: "More than 0.1% of the frames received from the router were dropped, and more than 1 a second, for 15 minutes. This is what a slow upload looks like when the router sends faster than the fibre takes it. Frames a VLAN rule refuses are counted here too. See Slow upload in the odi-oss troubleshooting guide (HOST_PAUSE)."
+      - eval_time: 40m
+        alertname: OdiUpstreamDrops
+        exp_alerts:
+          - exp_labels: {severity: warning, job: odi, instance: s1}
+            exp_annotations:
+              summary: "s1: 0.4% of upload frames dropped"
+              description: "More than 0.1% of the frames received from the router were dropped, and more than 1 a second, for 15 minutes. This is what a slow upload looks like when the router sends faster than the fibre takes it. Frames a VLAN rule refuses are counted here too. See Slow upload in the odi-oss troubleshooting guide (HOST_PAUSE)."
+
+  # Below the ratio (0.05% of a fast upload), below the floor on an idle port
+  # (half of very few frames), and drops on the PON side: none fires. The port 0
+  # counters fall to 0 on the way (a reboot), which rate() takes as a reset.
+  - interval: 1m
+    input_series:
+      - series: 'gpon_port_receive_drops_total{job="odi",instance="s1",port="0"}'
+        values: '0+300x30 0+300x30'
+      - series: 'gpon_port_receive_packets_total{job="odi",instance="s1",port="0",kind="unicast"}'
+        values: '0+600000x30 0+600000x30'
+      - series: 'gpon_port_receive_drops_total{job="odi",instance="s2",port="0"}'
+        values: '0+30x60'
+      - series: 'gpon_port_receive_packets_total{job="odi",instance="s2",port="0",kind="unicast"}'
+        values: '0+60x60'
+      - series: 'gpon_port_receive_drops_total{job="odi",instance="s3",port="2"}'
+        values: '0+6000x60'
+      - series: 'gpon_port_receive_packets_total{job="odi",instance="s3",port="2",kind="unicast"}'
+        values: '0+60000x60'
+      - series: 'gpon_port_receive_drops_total{job="odi",instance="s3",port="0"}'
+        values: '0x60'
+      - series: 'gpon_port_receive_packets_total{job="odi",instance="s3",port="0",kind="unicast"}'
+        values: '0x60'
+      # Port 0 above the floor and below the ratio, heavy drops on the PON side.
+      - series: 'gpon_port_receive_drops_total{job="odi",instance="s4",port="0"}'
+        values: '0+300x60'
+      - series: 'gpon_port_receive_packets_total{job="odi",instance="s4",port="0",kind="unicast"}'
+        values: '0+600000x60'
+      - series: 'gpon_port_receive_drops_total{job="odi",instance="s4",port="2"}'
+        values: '0+6000x60'
+    alert_rule_test:
+      - {eval_time: 25m, alertname: OdiUpstreamDrops, exp_alerts: []}
+      - {eval_time: 55m, alertname: OdiUpstreamDrops, exp_alerts: []}
+
+  # BIP errors, 10 a second, with downstream FEC off.
+  - interval: 1m
+    input_series:
+      - series: 'gpon_ds_bip_error_bits_total{job="odi",instance="s1"}'
+        values: '0+600x60'
+      - series: 'gpon_fec_active{job="odi",instance="s1",direction="ds"}'
+        values: '0x60'
+      - series: 'gpon_fec_active{job="odi",instance="s1",direction="us"}'
+        values: '1x60'
+      - series: 'gpon_onu_state{job="odi",instance="s1"}'
+        values: '5x60'
+      - series: 'gpon_alarm{job="odi",instance="s1",alarm="sd"}'
+        values: '0x60'
+    alert_rule_test:
+      - {eval_time: 10m, alertname: OdiBipErrors, exp_alerts: []}
+      - eval_time: 20m
+        alertname: OdiBipErrors
+        exp_alerts:
+          - exp_labels: {severity: warning, job: odi, instance: s1}
+            exp_annotations:
+              summary: "s1: downstream bit errors with FEC off"
+              description: "The ONU counts more than 2.5 downstream bit errors a second (a bit error rate of about 1e-9) with downstream FEC off, for 15 minutes, so nothing repairs them. Check gpon_rx_power_dbm and clean or inspect the connectors."
+      - eval_time: 40m
+        alertname: OdiBipErrors
+        exp_alerts:
+          - exp_labels: {severity: warning, job: odi, instance: s1}
+            exp_annotations:
+              summary: "s1: downstream bit errors with FEC off"
+              description: "The ONU counts more than 2.5 downstream bit errors a second (a bit error rate of about 1e-9) with downstream FEC off, for 15 minutes, so nothing repairs them. Check gpon_rx_power_dbm and clean or inspect the connectors."
+
+  # The same errors with FEC on downstream, out of O5, with sf, sd, los, lof
+  # or lom raised, and a rate under the threshold: none fires.
+  - interval: 1m
+    input_series:
+      - series: 'gpon_ds_bip_error_bits_total{job="odi",instance="s1"}'
+        values: '0+600x60'
+      - series: 'gpon_fec_active{job="odi",instance="s1",direction="ds"}'
+        values: '1x60'
+      - series: 'gpon_fec_active{job="odi",instance="s1",direction="us"}'
+        values: '1x60'
+      - series: 'gpon_onu_state{job="odi",instance="s1"}'
+        values: '5x60'
+      - series: 'gpon_alarm{job="odi",instance="s1",alarm="sd"}'
+        values: '0x60'
+      - series: 'gpon_ds_bip_error_bits_total{job="odi",instance="s2"}'
+        values: '0+600x60'
+      - series: 'gpon_fec_active{job="odi",instance="s2",direction="ds"}'
+        values: '0x60'
+      - series: 'gpon_fec_active{job="odi",instance="s2",direction="us"}'
+        values: '1x60'
+      - series: 'gpon_onu_state{job="odi",instance="s2"}'
+        values: '1x60'
+      - series: 'gpon_alarm{job="odi",instance="s2",alarm="sd"}'
+        values: '0x60'
+      - series: 'gpon_ds_bip_error_bits_total{job="odi",instance="s3"}'
+        values: '0+600x60'
+      - series: 'gpon_fec_active{job="odi",instance="s3",direction="ds"}'
+        values: '0x60'
+      - series: 'gpon_fec_active{job="odi",instance="s3",direction="us"}'
+        values: '1x60'
+      - series: 'gpon_onu_state{job="odi",instance="s3"}'
+        values: '5x60'
+      - series: 'gpon_alarm{job="odi",instance="s3",alarm="sd"}'
+        values: '1x60'
+      - series: 'gpon_ds_bip_error_bits_total{job="odi",instance="s4"}'
+        values: '0+600x60'
+      - series: 'gpon_fec_active{job="odi",instance="s4",direction="ds"}'
+        values: '0x60'
+      - series: 'gpon_fec_active{job="odi",instance="s4",direction="us"}'
+        values: '1x60'
+      - series: 'gpon_onu_state{job="odi",instance="s4"}'
+        values: '5x60'
+      - series: 'gpon_alarm{job="odi",instance="s4",alarm="los"}'
+        values: '1x60'
+      - series: 'gpon_ds_bip_error_bits_total{job="odi",instance="s5"}'
+        values: '0+120x60'
+      - series: 'gpon_fec_active{job="odi",instance="s5",direction="ds"}'
+        values: '0x60'
+      - series: 'gpon_fec_active{job="odi",instance="s5",direction="us"}'
+        values: '1x60'
+      - series: 'gpon_onu_state{job="odi",instance="s5"}'
+        values: '5x60'
+      - series: 'gpon_alarm{job="odi",instance="s5",alarm="sd"}'
+        values: '0x60'
+      - series: 'gpon_ds_bip_error_bits_total{job="odi",instance="s6"}'
+        values: '0+600x60'
+      - series: 'gpon_fec_active{job="odi",instance="s6",direction="ds"}'
+        values: '1x60'
+      - series: 'gpon_fec_active{job="odi",instance="s6",direction="us"}'
+        values: '0x60'
+      - series: 'gpon_onu_state{job="odi",instance="s6"}'
+        values: '5x60'
+      - series: 'gpon_alarm{job="odi",instance="s6",alarm="sd"}'
+        values: '0x60'
+      - series: 'gpon_ds_bip_error_bits_total{job="odi",instance="s7"}'
+        values: '0+600x60'
+      - series: 'gpon_fec_active{job="odi",instance="s7",direction="ds"}'
+        values: '0x60'
+      - series: 'gpon_fec_active{job="odi",instance="s7",direction="us"}'
+        values: '1x60'
+      - series: 'gpon_onu_state{job="odi",instance="s7"}'
+        values: '5x60'
+      - series: 'gpon_alarm{job="odi",instance="s7",alarm="lof"}'
+        values: '1x60'
+      - series: 'gpon_ds_bip_error_bits_total{job="odi",instance="s8"}'
+        values: '0+600x60'
+      - series: 'gpon_fec_active{job="odi",instance="s8",direction="ds"}'
+        values: '0x60'
+      - series: 'gpon_fec_active{job="odi",instance="s8",direction="us"}'
+        values: '1x60'
+      - series: 'gpon_onu_state{job="odi",instance="s8"}'
+        values: '5x60'
+      - series: 'gpon_alarm{job="odi",instance="s8",alarm="lom"}'
+        values: '1x60'
+      - series: 'gpon_ds_bip_error_bits_total{job="odi",instance="s9"}'
+        values: '0+600x60'
+      - series: 'gpon_fec_active{job="odi",instance="s9",direction="ds"}'
+        values: '0x60'
+      - series: 'gpon_fec_active{job="odi",instance="s9",direction="us"}'
+        values: '1x60'
+      - series: 'gpon_onu_state{job="odi",instance="s9"}'
+        values: '5x60'
+      - series: 'gpon_alarm{job="odi",instance="s9",alarm="sf"}'
+        values: '1x60'
+    alert_rule_test:
+      - {eval_time: 40m, alertname: OdiBipErrors, exp_alerts: []}

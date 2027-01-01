@@ -82,8 +82,8 @@ than the fibre takes the data and the switch drops the excess at port 0 (odi-oss
 troubleshooting guide, "Slow upload, or uploads that lose packets"; the
 `HOST_PAUSE` setting). The same counter has the frames a VLAN rule refuses
 (odi-oss `docs/SWITCH.md`), so a router that keeps sending a VLAN the line does
-not carry can fire it too. It needs 15 minutes of loss, so one speed test does
-not fire it. Drops on the other ports are on the dashboard and not alerted on.
+not carry can fire it too. The condition, on 5 minute rates, has to hold for 15
+minutes, so one speed test does not fire it. Drops on the other ports are on the dashboard and not alerted on.
 
 ### Optics
 
